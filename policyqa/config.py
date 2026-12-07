@@ -28,3 +28,6 @@ MAX_UPLOAD_BYTES = 30_000_000
 # retrieval / answering thresholds (Person 3 tunes ABSTAIN_SCORE)
 TOP_K = 6
 ABSTAIN_SCORE = 0.35
+
+# The app's login users and their salted password hashes (never plain passwords).
+USERS_CSV = ROOT_DIR / "data" / "app_users.csv"

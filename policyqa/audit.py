@@ -3,8 +3,8 @@
 Rules:
   * Passage text and quotes are NEVER stored here, only chunk IDs. To show a passage, the app fetches
     it with get_chunks() and checks can_read() first.
-  * The answer text IS stored and may contain restricted facts, so a row is visible only to the user
-    who asked and to the administrator.
+  * The answer text IS stored and may contain restricted facts, so the audit log (answers, events and
+    feedback) can be read only by the administrator. Users can still rate their own answers.
   * Reproducing an answer needs: the question, the chunk IDs, the document's file hash (in the registry),
     the model name, the prompt version, and temperature 0.
 """
@@ -121,15 +121,19 @@ def save_feedback(log_id: int, rating: str, comment: str, reviewer: User) -> Non
                      (log_id, reviewer.user_id, rating, comment or "", _now()))
 
 
-# ------------------------------------------------------------------ reading (viewer-aware)
+# ------------------------------------------------------------------ reading (administrator only)
+def _is_admin(viewer: User) -> bool:
+    return viewer.role == "admin" and getattr(viewer, "account_status", "active") == "active"
+
+
 def list_answers(viewer: User, user_id: str | None = None, decisions: list[str] | None = None,
                  limit: int = 500) -> list[dict]:
-    """Newest first. A non-admin always gets only their own rows, whatever user_id they pass."""
+    """Newest first. Only an active administrator may read the audit log; anyone else gets []."""
+    if not _is_admin(viewer):
+        return []
     sql, args = "SELECT * FROM answers", []
     where = []
-    if viewer.role != "admin":
-        where.append("user_id = ?"); args.append(viewer.user_id)
-    elif user_id:
+    if user_id:
         where.append("user_id = ?"); args.append(user_id)
     if decisions:
         where.append(f"decision IN ({','.join('?' * len(decisions))})"); args += list(decisions)
@@ -144,7 +148,7 @@ def get_answer(log_id: int, viewer: User) -> dict | None:
     """None if the row does not exist OR the viewer may not see it (existence is not revealed)."""
     with _db() as conn:
         row = conn.execute("SELECT * FROM answers WHERE log_id = ?", (log_id,)).fetchone()
-    if row is None or (viewer.role != "admin" and row["user_id"] != viewer.user_id):
+    if row is None or not _is_admin(viewer):
         return None
     return _answer_row(row)
 
@@ -158,9 +162,9 @@ def get_feedback(log_id: int, viewer: User) -> list[dict]:
 
 
 def list_events(viewer: User, limit: int = 500) -> list[dict]:
+    if not _is_admin(viewer):
+        return []
     sql, args = "SELECT * FROM events", []
-    if viewer.role != "admin":
-        sql += " WHERE user_id = ?"; args.append(viewer.user_id)
     sql += " ORDER BY id DESC LIMIT ?"
     with _db() as conn:
         out = []

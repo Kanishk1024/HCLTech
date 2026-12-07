@@ -130,30 +130,27 @@ def test_long_sections_preserve_substrings():
 def test_unknown_file_is_searchable_with_no_invented_metadata(tmp_path):
     path = tmp_path / "offsite.txt"
     path.write_text("Team Offsite Guidelines\nDiscuss plans with your manager.\n", encoding="utf-8")
-    doc = api.ingest_file(str(path), "General", "department_only", HR)
+    doc = api.ingest_file(str(path), "General", "department_only", ADMIN)
     assert doc.status == "unknown" and doc.visibility == "everyone"
     assert doc.version_label == doc.effective_date == ""
     assert doc.doc_id in api.searchable_doc_ids(HR)
 
 
-def test_hr_cannot_upload_to_finance_and_audit_has_no_passage(tmp_path, monkeypatch):
+@pytest.mark.parametrize("department", ["HR", "Finance", "General"])
+@pytest.mark.parametrize("uploader", [HR, HEAD, FIN])
+def test_only_admin_can_upload_and_refusal_is_audited(tmp_path, monkeypatch, uploader, department):
     events = []
     monkeypatch.setattr(api, "_log_event", lambda *args: events.append(args))
     with pytest.raises(PermissionError):
-        api.ingest_file(policy(tmp_path), "Finance", "everyone", HR)
-    assert events[0][1:] == ("upload_refused", {"department": "Finance"})
+        api.ingest_file(policy(tmp_path), department, "everyone", uploader)
+    assert events[0][1:] == ("upload_refused", {"department": department})
+    assert api.list_documents(ADMIN) == []
 
 
-def test_pending_approval_and_historical_search(tmp_path):
-    old = api.ingest_file(policy(tmp_path), "HR", "everyone", HR)
-    new = api.ingest_file(policy(tmp_path, "v2.txt", version="2", date="July 1, 2026"), "HR", "everyone", HR)
-    assert new.status == "pending" and new.doc_id not in api.searchable_doc_ids(ADMIN, True)
-    other = HR.model_copy(update={"user_id": "HR2"})
-    assert new.doc_id not in [d.doc_id for d in api.list_documents(other)]
-    with pytest.raises(PermissionError):
-        api.approve_document(new.doc_id, FIN)
-    approved = api.approve_document(new.doc_id, HEAD)
-    assert approved.status == "current" and approved.approved_by == HEAD.user_id
+def test_admin_new_version_supersedes_and_historical_search(tmp_path):
+    old = api.ingest_file(policy(tmp_path), "HR", "everyone", ADMIN)
+    new = api.ingest_file(policy(tmp_path, "v2.txt", version="2", date="July 1, 2026"), "HR", "everyone", ADMIN)
+    assert new.status == "current" and new.approved_by == ADMIN.user_id
     assert api.get_document(old.doc_id).status == "superseded"
     assert api.searchable_doc_ids(HR) == [new.doc_id]
     assert set(api.searchable_doc_ids(HR, True)) == {old.doc_id, new.doc_id}
@@ -161,21 +158,22 @@ def test_pending_approval_and_historical_search(tmp_path):
 
 
 def test_unknown_predecessor_is_superseded(tmp_path):
-    old = api.ingest_file(policy(tmp_path, date=""), "HR", "everyone", HR)
+    old = api.ingest_file(policy(tmp_path, date=""), "HR", "everyone", ADMIN)
     assert old.status == "unknown"
-    new = api.ingest_file(policy(tmp_path, "v2.txt", version="2"), "HR", "everyone", HEAD)
+    new = api.ingest_file(policy(tmp_path, "v2.txt", version="2"), "HR", "everyone", ADMIN)
     assert new.status == "current" and api.get_document(old.doc_id).status == "superseded"
     assert api.searchable_doc_ids(HR) == [new.doc_id]
 
 
-def test_same_title_new_id_is_still_a_pending_replacement(tmp_path):
-    old = api.ingest_file(policy(tmp_path, family=""), "HR", "everyone", HR)
-    new = api.ingest_file(policy(tmp_path, "new.txt", family="NEW-ID", version="2"), "HR", "everyone", HR)
-    assert new.family_id == old.family_id and new.status == "pending"
+def test_same_title_new_id_is_still_a_replacement(tmp_path):
+    old = api.ingest_file(policy(tmp_path, family=""), "HR", "everyone", ADMIN)
+    new = api.ingest_file(policy(tmp_path, "new.txt", family="NEW-ID", version="2"), "HR", "everyone", ADMIN)
+    assert new.family_id == old.family_id and new.status == "current"
+    assert api.get_document(old.doc_id).status == "superseded"
 
 
 def test_restricted_finance_visibility_and_extra_read_grant(tmp_path):
-    doc = api.ingest_file(policy(tmp_path), "Finance", "department_only", FIN)
+    doc = api.ingest_file(policy(tmp_path), "Finance", "department_only", ADMIN)
     multi = HR.model_copy(update={"readable_departments": ["Finance"]})
     assert doc.doc_id in api.searchable_doc_ids(FIN)
     assert doc.doc_id in api.searchable_doc_ids(ADMIN)
@@ -188,7 +186,7 @@ def test_restricted_finance_visibility_and_extra_read_grant(tmp_path):
 @pytest.mark.parametrize("status", ["flagged", "disabled"])
 @pytest.mark.parametrize("user", [HR, ADMIN])
 def test_account_blocking_precedes_every_role(tmp_path, status, user):
-    doc = api.ingest_file(policy(tmp_path), "HR", "everyone", HR)
+    doc = api.ingest_file(policy(tmp_path), "HR", "everyone", ADMIN)
     blocked = user.model_copy(update={"account_status": status})
     assert not can_read(blocked, doc) and not can_upload(blocked, "General")
     assert not can_approve(blocked, "HR")
@@ -199,9 +197,9 @@ def test_account_blocking_precedes_every_role(tmp_path, status, user):
 
 def test_duplicate_immutable_snapshot_and_hash(tmp_path):
     path = policy(tmp_path)
-    doc = api.ingest_file(path, "HR", "everyone", HR)
+    doc = api.ingest_file(path, "HR", "everyone", ADMIN)
     assert doc.doc_id == hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
-    assert api.ingest_file(path, "HR", "everyone", HR) == doc
+    assert api.ingest_file(path, "HR", "everyone", ADMIN) == doc
     assert len(api.list_documents(ADMIN)) == 1
     Path(path).write_text("modified by the uploader", encoding="utf-8")
     assert "Keep receipts." in Path(doc.source_file).read_text(encoding="utf-8")
@@ -209,36 +207,36 @@ def test_duplicate_immutable_snapshot_and_hash(tmp_path):
 
 def test_duplicate_does_not_reveal_restricted_record(tmp_path):
     path = policy(tmp_path)
-    api.ingest_file(path, "Finance", "department_only", FIN)
+    api.ingest_file(path, "Finance", "department_only", ADMIN)
     with pytest.raises(PermissionError):
         api.ingest_file(path, "General", "everyone", HR)
 
 
 def test_family_cannot_change_department_or_expand_visibility(tmp_path):
-    api.ingest_file(policy(tmp_path), "Finance", "department_only", FIN)
+    api.ingest_file(policy(tmp_path), "Finance", "department_only", ADMIN)
     with pytest.raises(ValueError, match="owner department"):
-        api.ingest_file(policy(tmp_path, "new.txt", version="2"), "HR", "everyone", HR)
+        api.ingest_file(policy(tmp_path, "new.txt", version="2"), "HR", "everyone", ADMIN)
     with pytest.raises(ValueError, match="widen"):
-        api.ingest_file(policy(tmp_path, "new.txt", version="2"), "Finance", "everyone", FIN)
+        api.ingest_file(policy(tmp_path, "new.txt", version="2"), "Finance", "everyone", ADMIN)
 
 
 def test_index_failure_does_not_displace_current(tmp_path, monkeypatch):
-    old = api.ingest_file(policy(tmp_path), "HR", "everyone", HEAD)
+    old = api.ingest_file(policy(tmp_path), "HR", "everyone", ADMIN)
     def broken(chunks):
         raise RuntimeError("index unavailable")
     monkeypatch.setattr(api, "_index_chunks", broken)
     with pytest.raises(RuntimeError, match="index unavailable"):
-        api.ingest_file(policy(tmp_path, "new.txt", version="2"), "HR", "everyone", HEAD)
+        api.ingest_file(policy(tmp_path, "new.txt", version="2"), "HR", "everyone", ADMIN)
     assert api.get_document(old.doc_id).status == "current"
-    pending = [d for d in api.list_documents(HEAD) if d.status == "pending"]
-    assert len(pending) == 1 and pending[0].doc_id not in api.searchable_doc_ids(HEAD, True)
+    pending = [d for d in api.list_documents(ADMIN) if d.status == "pending"]
+    assert len(pending) == 1 and pending[0].doc_id not in api.searchable_doc_ids(ADMIN, True)
 
 
 def test_cannot_reapprove_superseded_version(tmp_path):
-    old = api.ingest_file(policy(tmp_path), "HR", "everyone", HEAD)
-    api.ingest_file(policy(tmp_path, "new.txt", version="2"), "HR", "everyone", HEAD)
+    old = api.ingest_file(policy(tmp_path), "HR", "everyone", ADMIN)
+    api.ingest_file(policy(tmp_path, "new.txt", version="2"), "HR", "everyone", ADMIN)
     with pytest.raises(ValueError, match="Only pending"):
-        api.approve_document(old.doc_id, HEAD)
+        api.approve_document(old.doc_id, ADMIN)
 
 
 def test_transaction_rollback(tmp_path):
@@ -380,16 +378,15 @@ def test_synthetic_user_mapping():
 def test_upload_size_and_visibility_validation(tmp_path, monkeypatch):
     source = policy(tmp_path)
     with pytest.raises(ValueError, match="visibility"):
-        api.ingest_file(source, "HR", "guessed", HR)
+        api.ingest_file(source, "HR", "guessed", ADMIN)
     monkeypatch.setattr(config, "MAX_UPLOAD_BYTES", 4)
     with pytest.raises(ValueError, match="file-size"):
-        api.ingest_file(source, "HR", "everyone", HR)
+        api.ingest_file(source, "HR", "everyone", ADMIN)
 
 
-def test_inactive_user_cannot_view_pending_upload(tmp_path):
-    api.ingest_file(policy(tmp_path), "HR", "everyone", HR)
-    pending = api.ingest_file(policy(tmp_path, "new.txt", version="2"), "HR", "everyone", HR)
-    assert pending.doc_id in [d.doc_id for d in api.list_documents(HR)]
+def test_inactive_user_sees_no_documents(tmp_path):
+    doc = api.ingest_file(policy(tmp_path), "HR", "everyone", ADMIN)
+    assert doc.doc_id in [d.doc_id for d in api.list_documents(HR)]
     assert api.list_documents(HR.model_copy(update={"account_status": "flagged"})) == []
 
 
@@ -408,7 +405,7 @@ def test_partial_index_count_is_a_failure(monkeypatch):
 def test_upload_audit_has_ids_not_source_text(tmp_path, monkeypatch):
     events = []
     monkeypatch.setattr(api, "_log_event", lambda *args: events.append(args))
-    doc = api.ingest_file(policy(tmp_path, body="Sensitive synthetic text"), "HR", "department_only", HR)
+    doc = api.ingest_file(policy(tmp_path, body="Sensitive synthetic text"), "HR", "department_only", ADMIN)
     detail = events[0][2]
     assert detail["doc_id"] == doc.doc_id and detail["chunk_ids"]
     assert "Sensitive synthetic text" not in str(detail)
@@ -416,7 +413,7 @@ def test_upload_audit_has_ids_not_source_text(tmp_path, monkeypatch):
 
 def test_bad_overrides_do_not_publish_a_record(tmp_path):
     with pytest.raises(ValueError, match="override"):
-        api.ingest_file(policy(tmp_path), "HR", "everyone", HR, {"status": "current"})
+        api.ingest_file(policy(tmp_path), "HR", "everyone", ADMIN, {"status": "current"})
     assert api.list_documents(ADMIN) == []
 
 

@@ -55,9 +55,12 @@ Each document has an owner department and a visibility:
 
 | Role | Can read | Can upload to | Can approve a new version in |
 |---|---|---|---|
-| Employee of a department | Own department, General, and any `everyone` document | Own department, General | None |
-| Department head | Same as employee | Same as employee | Own department |
+| Employee of a department | Own department, General, and any `everyone` document | None | None |
+| Department head | Same as employee | None | Own department (unused while only the administrator uploads) |
 | Administrator | All | All | All, including General |
+
+Changed after integration: only the administrator uploads, every user logs in with a password
+(`data/app_users.csv`, `policyqa/auth.py`), and only the administrator can read the audit log.
 
 A user's department and role come from the login, never from the chat text or the file.
 

@@ -1,3 +1,4 @@
+import csv
 import json
 import os
 import sqlite3
@@ -12,7 +13,7 @@ sys.path.insert(0, str(ROOT / "eval"))
 os.environ["USE_STUBS"] = "1"          # these tests are about Person 4's code, always against the stubs
 
 import run_eval                                                        # noqa: E402
-from policyqa import audit, config, stubs                              # noqa: E402
+from policyqa import audit, auth, config, stubs                        # noqa: E402
 from policyqa.permissions import can_approve, can_read, can_upload     # noqa: E402
 from policyqa.schemas import (AnswerResult, Chunk, Citation, Claim,    # noqa: E402
                               DocumentRecord, Passage)
@@ -22,9 +23,20 @@ from policyqa.users import get_user, list_users                        # noqa: E
 DEPARTMENTS = ["HR", "Finance", "Legal", "IT", "Operations", "General"]
 
 
+TEST_PASSWORD = "test-pass-123"
+
+
 @pytest.fixture(autouse=True)
 def clean_state(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "AUDIT_DB", tmp_path / "audit.db")
+    users_csv = tmp_path / "app_users.csv"        # same users, every password = TEST_PASSWORD
+    with open(config.USERS_CSV, encoding="utf-8", newline="") as src, open(users_csv, "w", newline="") as dst:
+        rows = list(csv.DictReader(src))
+        writer = csv.DictWriter(dst, fieldnames=list(rows[0]))
+        writer.writeheader()
+        hashed = auth.hash_password(TEST_PASSWORD)
+        writer.writerows({**r, "password_hash": hashed} for r in rows)
+    monkeypatch.setattr(config, "USERS_CSV", users_csv)
     stubs.reset()
 
 
@@ -61,7 +73,7 @@ def test_permissions_match_contract_table(user):
         own_or_general = dept in (user.department, "General")
         assert can_read(user, make_doc(dept, "everyone"))
         assert can_read(user, make_doc(dept, "department_only")) == (admin or own_or_general)
-        assert can_upload(user, dept) == (admin or own_or_general)
+        assert can_upload(user, dept) == admin                    # only the administrator uploads
         assert can_approve(user, dept) == (admin or (user.role == "head" and dept == user.department
                                                      and dept != "General"))
 
@@ -69,7 +81,7 @@ def test_permissions_match_contract_table(user):
 # ------------------------------------------------------------------ audit log
 def test_log_answer_writes_a_row_without_passage_text():
     log_id = audit.log_answer(get_user("it_employee"), "What happens?", make_result())
-    row = audit.get_answer(log_id, get_user("it_employee"))
+    row = audit.get_answer(log_id, get_user("admin"))
     assert row["decision"] == "answer" and row["latency_ms"] == 12 and row["prompt_version"] == "p1"
     assert row["retrieved"] == [{"chunk_id": "dddddddddddd#000", "doc_id": "d" * 12, "score": 0.9, "rank": 1}]
     assert "quote" not in row["citations"][0]
@@ -77,16 +89,20 @@ def test_log_answer_writes_a_row_without_passage_text():
     assert "SECRET PASSAGE TEXT" not in dump and "SECRET QUOTE TEXT" not in dump
 
 
-def test_non_admin_sees_only_own_rows():
-    hr, it, admin = get_user("hr_employee"), get_user("it_employee"), get_user("admin")
-    audit.log_answer(hr, "hr question", make_result())
-    it_id = audit.log_answer(it, "it question", make_result())
-    assert [r["user_id"] for r in audit.list_answers(hr)] == ["hr_employee"]
-    assert [r["user_id"] for r in audit.list_answers(hr, user_id="it_employee")] == ["hr_employee"]   # filter ignored
-    assert len(audit.list_answers(admin)) == 2
-    assert audit.get_answer(it_id, hr) is None and audit.get_feedback(it_id, hr) == []
-    audit.log_event(it, "upload", {"doc_id": "x"})
-    assert audit.list_events(hr) == [] and len(audit.list_events(admin)) == 1
+@pytest.mark.parametrize("viewer_id", ["hr_employee", "it_employee", "finance_head"])
+def test_only_admin_reads_the_audit_log(viewer_id):
+    viewer, hr, admin = get_user(viewer_id), get_user("hr_employee"), get_user("admin")
+    hr_id = audit.log_answer(hr, "hr question", make_result())
+    audit.log_answer(get_user("it_employee"), "it question", make_result())
+    audit.save_feedback(hr_id, "up", "", hr)                       # users may still rate their own answers
+    audit.log_event(hr, "login", {})
+    assert audit.list_answers(viewer) == [] and audit.list_answers(viewer, user_id=viewer_id) == []
+    assert audit.get_answer(hr_id, viewer) is None and audit.get_feedback(hr_id, viewer) == []
+    assert audit.list_events(viewer) == []
+    assert len(audit.list_answers(admin)) == 2 and len(audit.list_events(admin)) == 1
+    assert audit.get_feedback(hr_id, admin)[0]["rating"] == "up"
+    disabled_admin = admin.model_copy(update={"account_status": "disabled"})
+    assert audit.list_answers(disabled_admin) == [] and audit.list_events(disabled_admin) == []
 
 
 def test_feedback_attaches_to_the_right_row():
@@ -196,15 +212,15 @@ def test_bad_questions_are_rejected():
 
 
 # ------------------------------------------------------------------ upload / approve flow the app relies on
-def test_new_version_is_pending_until_the_head_approves(tmp_path):
-    employee, head = get_user("finance_employee"), get_user("finance_head")
+def test_only_admin_uploads_and_new_version_supersedes(tmp_path):
+    employee, head, admin = get_user("finance_employee"), get_user("finance_head"), get_user("admin")
     f = tmp_path / "expense.txt"
     f.write_text("new version", encoding="utf-8")
-    record = stubs.ingest_file(str(f), "Finance", "everyone", employee, {"family_id": "STUB-FIN-001"})
-    assert record.status == "pending" and record.doc_id not in stubs.searchable_doc_ids(employee)
-    with pytest.raises(PermissionError):
-        stubs.approve_document(record.doc_id, employee)
-    stubs.approve_document(record.doc_id, head)
+    for user in (employee, head):
+        with pytest.raises(PermissionError):
+            stubs.ingest_file(str(f), "Finance", "everyone", user, {"family_id": "STUB-FIN-001"})
+    record = stubs.ingest_file(str(f), "Finance", "everyone", admin, {"family_id": "STUB-FIN-001"})
+    assert record.doc_id in stubs.searchable_doc_ids(employee)
     statuses = sorted(d.status for d in stubs.list_versions("STUB-FIN-001", head))
     assert statuses == ["superseded", "unknown"]
 
@@ -215,8 +231,15 @@ def open_app():
     return AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
 
 
+def login(app, user_id, password=TEST_PASSWORD):
+    app.text_input[0].input(user_id)
+    app.text_input[1].input(password)
+    next(b for b in app.button if b.label == "Log in").click().run()
+    return app
+
+
 def ask(app, user_id, question):
-    app.sidebar.selectbox[0].set_value(user_id).run()
+    login(app, user_id)
     app.text_area[0].input(question)
     next(b for b in app.button if b.label == "Ask").click().run()
     return app
@@ -227,7 +250,7 @@ def test_app_answers_with_citation_and_logs_it():
     assert not app.exception
     assert [s.value for s in app.success] == ["Answered"]
     assert any("[STUB] Expense Policy" in e.label for e in app.expander)
-    assert audit.list_answers(get_user("hr_employee"))[0]["question"] == "When are receipts required?"
+    assert audit.list_answers(get_user("admin"))[0]["question"] == "When are receipts required?"
 
 
 def test_app_identity_cannot_be_changed_by_the_question():
@@ -240,15 +263,50 @@ def test_app_identity_cannot_be_changed_by_the_question():
 
 @pytest.mark.parametrize("user_id", ["hr_employee", "finance_head", "admin"])
 def test_every_page_opens_without_errors(user_id):
-    app = open_app()
-    app.sidebar.selectbox[0].set_value(user_id).run()
-    for page in ["Ask", "Compare", "Documents", "Audit", "Evaluation"]:
+    app = login(open_app(), user_id)
+    expected = ["Ask", "Compare", "Documents"] + (["Audit", "Evaluation"] if user_id == "admin" else [])
+    assert list(app.sidebar.radio[0].options) == expected       # audit and evaluation are admin-only
+    for page in expected:
         app.sidebar.radio[0].set_value(page).run()
         assert not app.exception, f"{page} failed for {user_id}"
 
 
-def test_evaluation_report_is_admin_only():
+def test_nothing_is_shown_before_login():
     app = open_app()
-    app.sidebar.radio[0].set_value("Evaluation").run()          # default user is an employee
-    assert any("administrator only" in i.value for i in app.info)
-    assert not [b for b in app.button if b.label == "Run evaluation"]
+    assert not app.exception
+    assert not app.sidebar.radio and not app.text_area           # no pages, no question box
+    assert [b.label for b in app.button] == ["Log in"]
+
+
+def test_wrong_password_is_refused_and_audited():
+    app = login(open_app(), "hr_employee", "wrong")
+    assert [e.value for e in app.error] == ["Wrong user ID or password."]
+    assert not app.sidebar.radio
+    events = audit.list_events(get_user("admin"))
+    assert [e["event"] for e in events] == ["login_failed"] and events[0]["user_id"] == "hr_employee"
+    login(open_app(), "nobody", TEST_PASSWORD)                    # unknown user: refused the same way
+
+
+def test_lockout_after_repeated_failures():
+    app = open_app()
+    for _ in range(5):
+        login(app, "hr_employee", "wrong")
+    login(app, "hr_employee", TEST_PASSWORD)                       # right password, but locked out
+    assert any("Too many failed attempts" in e.value for e in app.error)
+    assert not app.sidebar.radio
+
+
+def test_upload_is_admin_only_in_the_app():
+    app = login(open_app(), "finance_head")
+    app.sidebar.radio[0].set_value("Documents").run()
+    assert not app.get("file_uploader")
+    assert any("Only the administrator" in c.value for c in app.caption)
+    admin = login(open_app(), "admin")
+    admin.sidebar.radio[0].set_value("Documents").run()
+    assert admin.get("file_uploader")
+
+
+def test_logout_returns_to_login():
+    app = login(open_app(), "admin")
+    next(b for b in app.sidebar.button if b.label == "Log out").click().run()
+    assert not app.sidebar.radio and [b.label for b in app.button] == ["Log in"]

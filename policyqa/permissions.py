@@ -16,7 +16,7 @@ def can_upload(user: User, department: str) -> bool:
         return False
     if department not in ("HR", "Finance", "Legal", "IT", "Operations", "General"):
         return False
-    return user.role == "admin" or department in (user.department, "General")
+    return user.role == "admin"  # only the administrator uploads documents
 
 
 def can_approve(user: User, department: str) -> bool:

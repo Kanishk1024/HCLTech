@@ -1,6 +1,7 @@
 """Policy Q&A Assistant. Run:  streamlit run app.py
 
-Identity comes ONLY from the "Log in as" picker. Nothing typed into a question can change it.
+Identity comes ONLY from logging in with a user ID and password. Nothing typed into a question can change it.
+Only the administrator can upload documents and read the audit log.
 """
 import re
 import subprocess
@@ -11,11 +12,16 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from policyqa import audit, backend
+import time
+
+from policyqa import audit, auth, backend
 from policyqa.permissions import can_approve, can_upload
 from policyqa.schemas import User
 from policyqa.ui import citation_title, highlight, passage_text_for
 from policyqa.users import get_user, list_users
+
+MAX_FAILED_LOGINS = 5
+LOCKOUT_SECONDS = 60
 
 ROOT = Path(__file__).resolve().parent
 DISCLAIMER = "Information from the documents. Not legal or compliance approval."
@@ -197,7 +203,10 @@ def upload_section(user: User) -> None:
 
 def page_documents(user: User) -> None:
     st.header("Documents")
-    upload_section(user)
+    if user.role == "admin":
+        upload_section(user)
+    else:
+        st.caption("Only the administrator can upload documents.")
     docs = backend.list_documents(user)        # read after the upload so a new file shows at once
     waiting = [d for d in docs if d.status == "pending" and can_approve(user, d.department)]
     if waiting:
@@ -225,11 +234,11 @@ def page_documents(user: User) -> None:
 # ====================================================================== Audit
 def page_audit(user: User) -> None:
     st.header("Audit log")
-    st.caption("You see all rows." if user.role == "admin" else "You see only your own questions.")
-    who = None
-    if user.role == "admin":
-        choice = st.selectbox("User", ["(all)"] + [u.user_id for u in list_users()])
-        who = None if choice == "(all)" else choice
+    if user.role != "admin":
+        st.info("The audit log is available to the administrator only.")
+        return
+    choice = st.selectbox("User", ["(all)"] + [u.user_id for u in list_users()])
+    who = None if choice == "(all)" else choice
     decisions = st.multiselect("Decision", DECISIONS)
     rows = audit.list_answers(user, who, decisions or None)
     if not rows:
@@ -289,21 +298,70 @@ def page_evaluation(user: User) -> None:
         st.info("No report yet. Run the evaluation.")
 
 
+# ====================================================================== login
+SESSION_KEYS = ("last", "clarify", "upload_key", "upload_path", "preview")
+
+
+def login_screen() -> None:
+    st.title("Policy Q&A Assistant")
+    locked_until = st.session_state.get("locked_until", 0)
+    if time.time() < locked_until:
+        st.error(f"Too many failed attempts. Try again in {int(locked_until - time.time()) + 1} seconds.")
+        return
+    with st.form("login"):
+        user_id = st.text_input("User ID")
+        password = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Log in")
+    if not submitted:
+        return
+    user = auth.authenticate(user_id, password)
+    if user is None:
+        failures = st.session_state.get("failed_logins", 0) + 1
+        st.session_state["failed_logins"] = failures
+        try:
+            audit.log_event(get_user(user_id.strip()), "login_failed", {})
+        except KeyError:
+            pass  # unknown ID: nothing to attach the event to
+        if failures >= MAX_FAILED_LOGINS:
+            st.session_state.update(failed_logins=0, locked_until=time.time() + LOCKOUT_SECONDS)
+        st.error("Wrong user ID or password.")
+        return
+    for key in SESSION_KEYS:
+        st.session_state.pop(key, None)
+    st.session_state.update(user_id=user.user_id, failed_logins=0)
+    audit.log_event(user, "login", {})
+    st.rerun()
+
+
+def logout() -> None:
+    for key in SESSION_KEYS + ("user_id",):
+        st.session_state.pop(key, None)
+
+
 # ====================================================================== main
 PAGES = {"Ask": page_ask, "Compare": page_compare, "Documents": page_documents,
          "Audit": page_audit, "Evaluation": page_evaluation}
+ADMIN_ONLY_PAGES = {"Audit", "Evaluation"}
 
 
 def main() -> None:
     st.set_page_config(page_title="Policy Q&A Assistant", layout="wide")
-    labels = {u.user_id: f"{u.name} ({u.department}, {u.role})" for u in list_users()}
-    user = get_user(st.sidebar.selectbox("Log in as", list(labels), format_func=labels.get))
-    st.sidebar.write(f"Department: **{user.department}**  \nRole: **{user.role}**")
-    if st.session_state.get("active_user") != user.user_id:       # nothing carries over between users
-        for key in ("last", "clarify", "upload_key", "upload_path", "preview"):
-            st.session_state.pop(key, None)
-        st.session_state["active_user"] = user.user_id
-    page = st.sidebar.radio("Page", list(PAGES))
+    user_id = st.session_state.get("user_id")
+    if not user_id:
+        login_screen()
+        return
+    try:
+        user = get_user(user_id)
+    except KeyError:                       # the account was removed while logged in
+        logout()
+        st.rerun()
+    st.sidebar.write(f"**{user.name}**  \nDepartment: **{user.department}**  \nRole: **{user.role}**")
+    if st.sidebar.button("Log out"):
+        audit.log_event(user, "logout", {})
+        logout()
+        st.rerun()
+    pages = [p for p in PAGES if user.role == "admin" or p not in ADMIN_ONLY_PAGES]
+    page = st.sidebar.radio("Page", pages)
     if backend.USING_STUBS:
         st.sidebar.warning("Running on STUB modules: answers are fake examples.")
     PAGES[page](user)
