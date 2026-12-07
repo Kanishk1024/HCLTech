@@ -14,7 +14,7 @@ load_dotenv(ROOT_DIR / ".env", override=False)
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip()
-EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-001").strip()
+EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-2").strip()
 # Gemini first; "1" forces the local backup models (bge-small, Ollama).
 USE_LOCAL_MODELS = os.getenv("USE_LOCAL_MODELS", "0").strip() == "1"
 
