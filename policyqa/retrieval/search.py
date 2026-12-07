@@ -19,10 +19,21 @@ from policyqa.retrieval import index
 from policyqa.retrieval.embeddings import embed_query
 from policyqa.schemas import Chunk, Passage, User
 
-try:
-    from policyqa.ingest import api as registry  # Person 1's real registry
-except ImportError:
-    from policyqa.retrieval import stub_registry as registry  # until Person 1 merges
+# The registry is looked up when a search runs, not when this module loads.
+# Person 1's ingest code imports retrieval.api, so a top-level import here
+# would be circular. Tests set `registry` to the stub directly.
+registry = None
+
+
+def _registry():
+    if registry is not None:
+        return registry
+    try:
+        from policyqa.ingest import api as real  # Person 1's real registry
+        return real
+    except ImportError:
+        from policyqa.retrieval import stub_registry  # until Person 1 merges
+        return stub_registry
 
 RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 VECTOR_TOP = 20
@@ -95,9 +106,10 @@ def retrieve(query: str, allowed_doc_ids: list[str], k: int = 6,
     if not allowed or not query.strip():
         return []
 
-    docs = {d: registry.get_document(d) for d in allowed}
+    reg = _registry()
+    docs = {d: reg.get_document(d) for d in allowed}
     titles = {d: doc.title for d, doc in docs.items()}
-    chunks = {c.chunk_id: c for d in allowed for c in registry.get_chunks(d)}
+    chunks = {c.chunk_id: c for d in allowed for c in reg.get_chunks(d)}
     if not chunks:
         return []
 
@@ -129,7 +141,7 @@ def retrieve(query: str, allowed_doc_ids: list[str], k: int = 6,
 def search(query: str, user: User, k: int = 6, include_superseded: bool = False,
            doc_ids: list[str] | None = None) -> list[Passage]:
     """The contract function: best passages for this user, best first."""
-    allowed = registry.searchable_doc_ids(user, include_superseded)
+    allowed = _registry().searchable_doc_ids(user, include_superseded)
     if doc_ids is not None:
         wanted = set(doc_ids)
         allowed = [d for d in allowed if d in wanted]  # can only narrow, never widen
