@@ -13,7 +13,7 @@ load_dotenv(ROOT / ".env")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip()
-EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-001").strip()
+EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-2").strip()
 USE_LOCAL_MODELS = os.getenv("USE_LOCAL_MODELS", "0").strip() == "1"
 
 STORAGE_DIR = ROOT / "storage"
