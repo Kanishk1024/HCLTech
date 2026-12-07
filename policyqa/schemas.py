@@ -1,4 +1,3 @@
-"""Shared data shapes, copied exactly from team/00_shared_contract.md. Person 4 owns this file."""
 from typing import Literal, Optional
 from pydantic import BaseModel
 
@@ -14,6 +13,9 @@ class User(BaseModel):
     name: str
     department: Department
     role: Role
+    # Approved extension: explicit extra read grants; upload/approval use home department.
+    readable_departments: list[Department] = []
+    account_status: Literal["active", "flagged", "disabled"] = "active"
 
 
 class DocumentRecord(BaseModel):
