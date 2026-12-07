@@ -48,7 +48,8 @@ def document(db, doc_id: str) -> DocumentRecord:
 def chunks(db, doc_id: str) -> list[Chunk]:
     document(db, doc_id)
     return [Chunk(**dict(row)) for row in db.execute(
-        "SELECT * FROM chunks WHERE doc_id = ? ORDER BY chunk_id", (doc_id,))]
+        "SELECT * FROM chunks WHERE doc_id = ? ORDER BY CAST(substr(chunk_id, instr(chunk_id, '#') + 1) AS INTEGER)",
+        (doc_id,))]
 
 
 def save(db, record: DocumentRecord, items: list[Chunk]) -> None:

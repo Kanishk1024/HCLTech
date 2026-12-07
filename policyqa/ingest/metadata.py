@@ -38,10 +38,18 @@ def title_family(title: str) -> str:
 def extract_metadata(first_page: str, path: str) -> dict:
     result = {}
     lines = [line.strip() for line in first_page.splitlines() if line.strip()]
-    title = next((line for line in lines if not re.match(
-        r"^(Policy ID|Version|Effective Date|Last Revised|Approved By)\s*:", line, re.I
-    )), Path(path).stem)
-    result["title"] = re.sub(r"^Acme Corp\s*[-–—]\s*", "", title, flags=re.I).strip()
+    title = Path(path).stem
+    for line in lines:
+        candidate = re.sub(r"^Acme Corp\s*[-–—]\s*", "", line, flags=re.I).strip()
+        # The real PDFs put this running banner above the specific policy title.
+        # Ignore it for METADATA only; extracted/chunk text remains untouched.
+        if candidate.casefold() == "official policy document" or re.fullmatch(r"Page\s+\d+", candidate, re.I):
+            continue
+        if re.match(r"^(Policy ID|Version|Effective Date|Last Revised|Approved By)\s*:", candidate, re.I):
+            continue
+        title = candidate
+        break
+    result["title"] = title
     for key, label in FIELDS.items():
         found = re.search(rf"^{label}\s*:\s*([^\r\n]*)", first_page, re.M | re.I)
         value = found.group(1).strip() if found else ""

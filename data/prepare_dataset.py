@@ -42,7 +42,7 @@ EXTRA = [
 ]
 
 
-def write_docx(path: Path, text: str) -> None:
+def write_docx(path: Path, text: str, compact: bool = False) -> None:
     """Minimal standard OOXML; fixed ZIP timestamps make repeated generation stable."""
     paragraphs = []
     for line in text.split("\n"):
@@ -58,6 +58,18 @@ def write_docx(path: Path, text: str) -> None:
         "word/_rels/document.xml.rels": '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
         "word/styles.xml": '<?xml version="1.0" encoding="UTF-8"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="20"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="Heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style></w:styles>',
     }
+    if compact:
+        # The original expense PDF is six pages, not the catalogue's approximate
+        # three. Preserve ALL its text in a compact two-column reference layout.
+        entries["word/document.xml"] = entries["word/document.xml"].replace(
+            '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="900" w:bottom="900" w:left="900" w:right="900"/></w:sectPr>',
+            '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="600" w:bottom="600" w:left="600" w:right="600"/><w:cols w:num="2" w:space="360"/></w:sectPr>',
+        )
+        entries["word/styles.xml"] = entries["word/styles.xml"].replace(
+            '<w:rPr><w:sz w:val="20"/></w:rPr>',
+            '<w:pPr><w:spacing w:before="0" w:after="0" w:line="210" w:lineRule="exact"/></w:pPr><w:rPr><w:sz w:val="18"/></w:rPr>',
+        ).replace('<w:rPr><w:b/><w:sz w:val="24"/></w:rPr>',
+                  '<w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr><w:rPr><w:b/><w:sz w:val="20"/></w:rPr>')
     path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name, value in entries.items():
@@ -123,11 +135,17 @@ def expense_v2_text(original: str) -> tuple[str, list[dict]]:
         raise ValueError("Original expense policy identity/date differs from the task; review source")
     edits = []
     changed = original
-    for pattern, replacement, fact in [
-        (r"\b30 (?:calendar )?days\b", None, "submission deadline"),
-        (r"\$500\b", "$750", "pre-approval threshold"),
+    for pattern, replacement, fact, context in [
+        (r"\b30 (?:calendar )?days\b", None, "submission deadline", r"\b(?:submit(?:ted)?|submission|reimbursement requests)\b"),
+        (r"\$500\b", "$750", "pre-approval threshold", r"\bpre[- ]approval\b"),
     ]:
-        matches = list(re.finditer(pattern, changed))
+        matches = []
+        for match in re.finditer(pattern, changed):
+            start = changed.rfind("\n", 0, match.start()) + 1
+            end = changed.find("\n", match.end())
+            line = changed[start:end if end >= 0 else len(changed)]
+            if re.search(context, line, re.I):
+                matches.append(match)
         if len(matches) != 1:
             raise ValueError(f"Expected exactly one unambiguous {fact} span; found {len(matches)}")
         match = matches[0]
@@ -182,7 +200,7 @@ def prepare(download: bool = False, data_dir: Path = DATA) -> dict:
             from policyqa.ingest.loaders import load_file
             original = "".join(p.text + ("" if p.text.endswith("\n") else "\n") for p in load_file(str(source)))
             changed, edits = expense_v2_text(original)
-            write_docx(data_dir / "extra" / "expense-reimbursement-policy-v2.docx", changed)
+            write_docx(data_dir / "extra" / "expense-reimbursement-policy-v2.docx", changed, compact=True)
         except (ImportError, ValueError, RuntimeError) as exc:
             errors.append(f"Expense v2 not verified: {type(exc).__name__}: {exc}")
     files, missing = [], []

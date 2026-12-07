@@ -1,5 +1,6 @@
 """Person 1 acceptance and regression tests. No external models or API calls."""
 import hashlib
+import sys
 from pathlib import Path
 import types
 import xml.etree.ElementTree as ET
@@ -18,6 +19,12 @@ from policyqa.permissions import can_approve, can_read, can_upload
 from policyqa.schemas import User
 
 REAL_INDEX_CHUNKS = api._index_chunks
+
+
+@pytest.fixture(scope="session", autouse=True)
+def verification_provenance(record_testsuite_property):
+    record_testsuite_property("python_executable", sys.executable)
+    record_testsuite_property("python_version", sys.version.split()[0])
 
 ROOT = Path(__file__).resolve().parents[1]
 ADMIN = User(user_id="A", name="Admin", department="General", role="admin")
@@ -63,6 +70,11 @@ def test_metadata_does_not_invent_version(tmp_path):
     assert meta["version_label"] == ""
 
 
+def test_pdf_running_banner_is_not_the_document_title():
+    text = "Acme Corp - Official Policy Document\nAcme Corp - Expense Reimbursement Policy\nPolicy ID: ACME-FIN-001\n"
+    assert extract_metadata(text, "expense.pdf")["title"] == "Expense Reimbursement Policy"
+
+
 def test_metadata_version_normalization():
     assert title_family("Remote Work Policy v2.1") == "remote-work-policy"
     meta = extract_metadata("Remote Work Policy\n1. Scope\nStaff", "remote-work-policy-v2.docx")
@@ -89,6 +101,15 @@ def test_raw_section_text_and_ids():
     assert chunks[1].section == "1. Purpose"
     assert chunks[1].text == "1. Purpose\n  Keep  spaces.\n"
     assert all(c.text in raw for c in chunks)
+
+
+def test_chunk_order_past_three_digit_ids(tmp_path):
+    source = tmp_path / "many-sections.txt"
+    source.write_text("\n".join(f"{i}. Section\nEvidence {i}." for i in range(1, 1005)), encoding="utf-8")
+    doc = api.ingest_file(str(source), "General", "everyone", ADMIN)
+    chunks = api.get_chunks(doc.doc_id)
+    assert len(chunks) == 1004
+    assert [c.chunk_id for c in chunks] == [f"{doc.doc_id}#{i:03d}" for i in range(len(chunks))]
 
 
 def test_pdf_start_page_and_docx_heading_offsets():
@@ -281,7 +302,10 @@ def test_pdf_table_rows_and_clipped_cells_are_not_completed(tmp_path):
                           ((50, 100), "Up to $100"), ((250, 100), "Department he")]:
             page.insert_text(pos, text)
         text = _pdf_page_text(page, page.get_text())
-        assert "Up to $100 | Department he" in text
+        # PyMuPDF versions may detect extra empty columns; the evidence cells
+        # must still share one row, without repairing clipped source text.
+        row = next(line for line in text.splitlines() if "Up to $100" in line)
+        assert " | " in row and "Department he" in row
         assert "Department head" not in text
         assert text.count("Up to $100") == 1
 
@@ -318,7 +342,31 @@ Keep all other wording exactly.
     reversed_body = changed.split("2. Submission", 1)[1].replace("45 calendar days", "30 calendar days").replace("$750", "$500")
     assert reversed_body == original.split("2. Submission", 1)[1]
     with pytest.raises(ValueError, match="unambiguous"):
-        expense_v2_text(original + "Another 30 calendar days.\n")
+        expense_v2_text(original + "Submit another request within 30 calendar days.\n")
+
+
+def test_v2_preserves_unrelated_dollar_amounts_and_time_limits():
+    text = """Acme Corp - Official Policy Document
+Acme Corp - Expense Reimbursement Policy
+Policy ID: ACME-FIN-001
+Effective Date: January 1, 2026
+2. General Principles
+Reimbursement requests must be submitted within 30 calendar days of incurring the expense.
+3. Approval Thresholds
+$101 - $500 | Direct manager + Departme
+Pre-approval is required for all anticipated expenses over $500.
+8. Home Office Expenses
+One-time $500 home office setup stipend.
+9. Approval Workflow
+For amounts over $500, route to additional approvers.
+10. Corporate Cards
+Expenses exceeding $500 per month on average.
+"""
+    changed, edits = expense_v2_text(text)
+    assert changed.count("$500") == 4 and changed.count("$750") == 1
+    assert "$101 - $500 | Direct manager + Departme" in changed
+    assert "One-time $500 home office setup stipend." in changed
+    assert [e["section"] for e in edits] == ["2. General Principles", "3. Approval Thresholds"]
 
 
 def test_synthetic_user_mapping():
@@ -444,6 +492,12 @@ def test_seed_rejects_reset_outside_project(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="escapes"):
         seed.rebuild(tmp_path / "data", storage)
     assert marker.read_text(encoding="utf-8") == "keep"
+
+
+def test_seed_detects_windows_junction_without_python312_api():
+    from scripts.seed import _is_linked
+    fake = types.SimpleNamespace(lstat=lambda: types.SimpleNamespace(st_mode=0, st_file_attributes=0x400))
+    assert _is_linked(fake)
 
 
 def test_real_expense_pdf_matches_specification():

@@ -1,0 +1,32 @@
+{
+  "documents": 16,
+  "chunks": 530,
+  "statuses": {
+    "current": 13,
+    "unknown": 2,
+    "superseded": 1
+  },
+  "repeatable": true,
+  "evidence_state_sha256": "30ceca169f9db41b425451a9918bfe4dc57e839500cb95d0f1133707b3a3b874",
+  "document_ids": [
+    "04079e4cbd6a",
+    "27249e36fdee",
+    "2974039a9655",
+    "2b315d3f7ce7",
+    "41b97e6436dc",
+    "5f850460ba10",
+    "6e0c8e73e6a6",
+    "8d90201354d0",
+    "90498eb0d5dc",
+    "a0e56c5024b0",
+    "bd17563aa80d",
+    "c336fb39e3f7",
+    "ccf34ea07b21",
+    "dadbacaf2583",
+    "ee239a4fdf58",
+    "f957bc97471d"
+  ],
+  "timestamps_compared": false,
+  "index_and_audit": "Explicit standalone hooks; teammates modules are absent",
+  "model_weights_downloaded": false
+}

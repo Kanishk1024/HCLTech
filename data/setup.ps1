@@ -20,7 +20,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Dataset remains incomplete; check data/dataset
 & .\.venv\Scripts\python.exe scripts/seed.py --check-only
 if ($LASTEXITCODE -ne 0) { throw 'Dataset preflight failed; storage was not reset.' }
 New-Item -ItemType Directory -Path '.setup' -Force | Out-Null
-& .\.venv\Scripts\python.exe -m pytest tests/test_ingest.py -q -ra --basetemp=.setup/pytest
+& .\.venv\Scripts\python.exe -m pytest tests/test_ingest.py -q -ra --basetemp=.setup/pytest --junitxml=data/docs/pytest-results.xml
 if ($LASTEXITCODE -ne 0) { throw 'Intake tests failed.' }
+& .\.venv\Scripts\python.exe -m data.record_verification
+if ($LASTEXITCODE -ne 0) { throw 'Acceptance remains incomplete; check data/docs/verification.json.' }
 & .\.venv\Scripts\python.exe -m data.update_flowchart
 Write-Output 'Setup and verification finished. Run scripts/seed.py to rebuild generated storage when ready.'
