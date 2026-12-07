@@ -17,3 +17,5 @@ EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-001").strip()
 USE_LOCAL_MODELS = os.getenv("USE_LOCAL_MODELS", "0").strip() == "1"
 
 STORAGE_DIR = ROOT / "storage"
+
+CHROMA_DIR = STORAGE_DIR / "chroma"
