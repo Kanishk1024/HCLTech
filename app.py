@@ -1,6 +1,6 @@
 """Policy Q&A Assistant. Run:  streamlit run app.py
 
-Identity comes ONLY from the "Log in as" picker. Nothing typed into a question can change it.
+Identity comes ONLY from the login (employee ID + password). Nothing typed into a question can change it.
 """
 import re
 import subprocess
@@ -15,7 +15,7 @@ from policyqa import audit, backend
 from policyqa.permissions import can_approve, can_upload
 from policyqa.schemas import User
 from policyqa.ui import citation_title, highlight, passage_text_for
-from policyqa.users import get_user, list_users
+from policyqa.users import authenticate, get_user, list_users
 
 ROOT = Path(__file__).resolve().parent
 DISCLAIMER = "Information from the documents. Not legal or compliance approval."
@@ -249,6 +249,9 @@ def show_audit_row(user: User, row: dict) -> None:
     st.markdown(f"**Question:** {row['question']}")
     st.markdown(f"**Decision:** {row['decision']}  |  **Model:** {row['model']}  |  "
                 f"**Prompt version:** {row['prompt_version']}  |  **Latency:** {row['latency_ms']} ms")
+    if any(passage_text_for(user, i["doc_id"], i["chunk_id"]) is None for i in row["retrieved"]):
+        st.warning("Answer and sources hidden: you can no longer read a document this answer used.")
+        return
     st.write(row["answer"])
     for warning in row["warnings"]:
         st.warning(warning)
@@ -294,15 +297,51 @@ PAGES = {"Ask": page_ask, "Compare": page_compare, "Documents": page_documents,
          "Audit": page_audit, "Evaluation": page_evaluation}
 
 
+def current_user() -> User | None:
+    """Re-read from the database on every click, so a revoked or disabled account takes effect at once."""
+    user_id = st.session_state.get("user_id")
+    if not user_id:
+        return None
+    try:
+        user = get_user(user_id)
+    except KeyError:
+        user = None
+    if user is None or user.account_status != "active":
+        st.session_state.clear()
+        return None
+    return user
+
+
+def login_page() -> None:
+    st.title("Policy Q&A Assistant")
+    with st.form("login"):
+        user_id = st.text_input("Employee ID")
+        password = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Log in")
+    if submitted:
+        user = authenticate(user_id.strip(), password)
+        if user is None:
+            st.error("Wrong employee ID or password, or the account is not active.")
+            return
+        st.session_state.clear()
+        st.session_state["user_id"] = user.user_id
+        audit.log_event(user, "login", {})
+        st.rerun()
+
+
 def main() -> None:
     st.set_page_config(page_title="Policy Q&A Assistant", layout="wide")
-    labels = {u.user_id: f"{u.name} ({u.department}, {u.role})" for u in list_users()}
-    user = get_user(st.sidebar.selectbox("Log in as", list(labels), format_func=labels.get))
-    st.sidebar.write(f"Department: **{user.department}**  \nRole: **{user.role}**")
-    if st.session_state.get("active_user") != user.user_id:       # nothing carries over between users
-        for key in ("last", "clarify", "upload_key", "upload_path", "preview"):
-            st.session_state.pop(key, None)
-        st.session_state["active_user"] = user.user_id
+    user = current_user()
+    if user is None:
+        login_page()
+        return
+    reads = sorted({user.department, "General", *user.readable_departments})
+    st.sidebar.write(f"**{user.name}** ({user.user_id})  \nDepartment: **{user.department}**  \n"
+                     f"Role: **{user.role}**")
+    st.sidebar.caption("Restricted documents you can read: " + ("all" if user.role == "admin" else ", ".join(reads)))
+    if st.sidebar.button("Log out"):
+        st.session_state.clear()          # nothing carries over to the next person
+        st.rerun()
     page = st.sidebar.radio("Page", list(PAGES))
     if backend.USING_STUBS:
         st.sidebar.warning("Running on STUB modules: answers are fake examples.")

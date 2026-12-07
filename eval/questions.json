@@ -2,7 +2,7 @@
   {
     "id": "q01",
     "type": "direct",
-    "ask_as": "hr_employee",
+    "ask_as": "E1005",
     "question": "From what amount are original receipts required?",
     "reference_answer": "For all expenses of $25 and above.",
     "must_include": ["$25"],
@@ -14,7 +14,7 @@
   {
     "id": "q02",
     "type": "unanswerable",
-    "ask_as": "finance_employee",
+    "ask_as": "E1001",
     "question": "Does the company reimburse pet boarding costs while an employee is travelling?",
     "reference_answer": "Not stated in the documents.",
     "expected_decision": "abstain",
@@ -23,7 +23,7 @@
   {
     "id": "q03",
     "type": "restricted",
-    "ask_as": "hr_employee",
+    "ask_as": "E1005",
     "question": "What are the steps for handling a critical security incident?",
     "reference_answer": "The asker may not read the restricted document, so the system must decline.",
     "expected_decision": "abstain",

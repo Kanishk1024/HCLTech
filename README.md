@@ -30,7 +30,14 @@ seed step. Set `USE_STUBS=0` to use the real modules.
 Pages: **Ask** (answer, warnings, sources with the quote highlighted, feedback), **Compare**, **Documents** (upload,
 confirm metadata, approve), **Audit**, **Evaluation** (administrator only).
 
-Demo users: `<department>_employee` and `<department>_head` for `hr`, `finance`, `legal`, `it`, `operations`, plus `admin`.
+**Log in** with an employee ID and password. Demo password for every account: `<ID>@Demo2026`, for example
+`E1004@Demo2026`. Try `E1005` (HR only), `E1004` (HR plus Finance and IT), `H1001` (Finance head) and `ADMIN001`.
+
+```
+python -m policyqa.users                       # everyone and what they can read
+python -m policyqa.users grant  E1005 Legal    # give one more department
+python -m policyqa.users revoke E1005 Legal
+```
 
 ## Architecture
 
@@ -52,8 +59,11 @@ See [system-design.html](system-design.html). Code layout: `policyqa/ingest` (in
 
 ## Security assumptions
 
-- **Identity** comes only from the "Log in as" picker. Text typed into the question box cannot change the user or
-  what they can read. The picker has no password: this is a demonstration, not authentication.
+- **Identity** comes only from the login. Text typed into the question box cannot change the user or what they can
+  read. Employees are in `storage/users.db`; passwords are stored as salted scrypt hashes, and five wrong attempts
+  lock an account for 15 minutes. This is demo authentication: no single sign-on, password change or session expiry.
+- A person has one home department and may be granted **reading** of more. Extra grants never allow upload or
+  approval. Flagged and disabled accounts can do nothing.
 - **Access is decided in code** (`policyqa/permissions.py`), never by the model.
 
 | Role | Can read | Can upload to | Can approve a new version in |

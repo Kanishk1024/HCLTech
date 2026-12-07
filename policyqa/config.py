@@ -20,6 +20,7 @@ STORAGE_DIR = ROOT / "storage"
 CHROMA_DIR = STORAGE_DIR / "chroma"
 REGISTRY_DB = STORAGE_DIR / "registry.db"
 AUDIT_DB = STORAGE_DIR / "audit.db"
+USERS_DB = STORAGE_DIR / "users.db"
 
 # retrieval / answering thresholds (Person 3 tunes ABSTAIN_SCORE)
 TOP_K = 6

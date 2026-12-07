@@ -1,0 +1,13 @@
+user_id,name,role,primary_department,account_status,General,HR,Finance,Legal,IT,Operations
+ADMIN001,System Admin,admin,General,active,1,0,0,0,0,0
+E1001,Sameer Nair,employee,Finance,active,1,0,1,0,0,0
+E1004,Isha Gupta,employee,HR,active,1,1,1,0,1,0
+E1005,Synthetic HR Employee,employee,HR,active,1,1,0,0,0,0
+E1006,Synthetic Legal Employee,employee,Legal,active,1,0,0,1,0,0
+E1007,Synthetic IT Employee,employee,IT,active,1,0,0,0,1,0
+E1008,Synthetic Operations Employee,employee,Operations,active,1,0,0,0,0,1
+H1001,Synthetic Finance Head,head,Finance,active,1,0,1,0,0,0
+H1002,Synthetic HR Head,head,HR,active,1,1,0,0,0,0
+H1003,Synthetic Legal Head,head,Legal,active,1,0,0,1,0,0
+F1001,Synthetic Flagged Finance Employee,employee,Finance,flagged,1,0,1,0,0,0
+D1001,Synthetic Disabled Administrator,admin,General,disabled,1,1,1,1,1,1
