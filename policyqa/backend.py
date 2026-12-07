@@ -1,12 +1,12 @@
 """The one place where the app and the evaluation pick up the other three people's functions.
 
-Swap: set USE_STUBS=0 in .env to use the real modules.
+Uses the real modules by default. Set USE_STUBS=1 in .env to use the stand-ins in policyqa/stubs.py.
 """
 import os
 
 from policyqa import config  # noqa: F401  (loads .env before USE_STUBS is read)
 
-USING_STUBS = os.getenv("USE_STUBS", "1").strip() != "0"
+USING_STUBS = os.getenv("USE_STUBS", "0").strip() == "1"
 
 if USING_STUBS:
     from policyqa.stubs import (answer_question, approve_document, compare_documents, get_chunks, get_document,

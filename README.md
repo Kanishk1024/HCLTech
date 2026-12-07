@@ -24,8 +24,7 @@ python eval/run_eval.py           # writes eval/results.json and eval/report.md
 pytest
 ```
 
-`USE_STUBS=1` in `.env` runs the app against stand-in modules with fake answers (`policyqa/stubs.py`), without the
-seed step. Set `USE_STUBS=0` to use the real modules.
+The app uses the real modules by default (`USE_STUBS=0`). Setting `USE_STUBS=1` in `.env` runs it against stand-in modules with fake answers (`policyqa/stubs.py`), without the seed step.
 
 Pages: **Ask** (answer, warnings, sources with the quote highlighted, feedback), **Compare**, **Documents** (upload,
 confirm metadata, approve), **Audit**, **Evaluation** (administrator only).
