@@ -2,6 +2,7 @@
 
     python scripts/reset_passwords.py              every user
     python scripts/reset_passwords.py hr_employee  only the users named
+    python scripts/reset_passwords.py --simple     easy test passwords: <user_id>123, e.g. admin123
 
 The salted hashes are written into data/app_users.csv (committed). The plain
 passwords are printed once and saved to data/demo_passwords.csv, which git
@@ -27,7 +28,7 @@ def new_password(length: int = 12) -> str:
     return "".join(secrets.choice(ALPHABET) for _ in range(length))
 
 
-def main(only: list[str]) -> None:
+def main(only: list[str], simple: bool = False) -> None:
     with open(config.USERS_CSV, encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream)
         fields, rows = reader.fieldnames, list(reader)
@@ -38,7 +39,7 @@ def main(only: list[str]) -> None:
     issued = {}
     for row in rows:
         if not only or row["user_id"] in only:
-            issued[row["user_id"]] = new_password()
+            issued[row["user_id"]] = f"{row['user_id']}123" if simple else new_password()
             row["password_hash"] = hash_password(issued[row["user_id"]])
 
     with open(config.USERS_CSV, "w", encoding="utf-8", newline="") as stream:
@@ -70,4 +71,5 @@ def main(only: list[str]) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    args = sys.argv[1:]
+    main([a for a in args if a != "--simple"], simple="--simple" in args)

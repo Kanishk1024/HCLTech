@@ -76,27 +76,27 @@
     },
     {
       "filename": "extra/expense-reimbursement-policy-v2.docx",
-      "sha256": "6e0c8e73e6a622e0723a670e03578988825a505d31c7537d86553e127c878b4d",
+      "sha256": "08eb5bc9646bc1aa588acc04f213af93cf7bc16e9a79401d4af3b485fa73977e",
       "origin": "synthetic adaptation of policies/expense-reimbursement-policy.pdf"
     },
     {
       "filename": "extra/travel-and-expense-quick-guide.docx",
-      "sha256": "f957bc97471d0f825cbfd8e4a7bdc0788c40e298c83bc22a685e24f866eb534e",
+      "sha256": "6be03310e09871edd2251b433de915f1025cfee49a6cf5b7b56a798e717ff016",
       "origin": "original synthetic fixture"
     },
     {
       "filename": "extra/team-offsite-guidelines.txt",
-      "sha256": "bd17563aa80d683bad32f6b90ad7aec156852f64ba671ec9240ddfd6d049f6c0",
+      "sha256": "f4247113cea4354c40ac0d75b78c29a3786e5e99ac8cd3ed9635332a58de0b93",
       "origin": "original synthetic fixture"
     },
     {
       "filename": "extra/finance-budget-approval-sop.docx",
-      "sha256": "04079e4cbd6a016e89030855503b889a025d27e73d26cff89e91d98400906708",
+      "sha256": "5632446ea910a18cba566981ba81a571e1931e5404344949300217f7fe8733a8",
       "origin": "original synthetic fixture"
     },
     {
       "filename": "extra/legal-contract-review-sop.docx",
-      "sha256": "c336fb39e3f710502d37e99cbf95ca27b54c905ef79a7a12a52b7aeeda823bf7",
+      "sha256": "859004e79c9be37fb5ed0dfc8c901e7575b3e102e6638f36ddafb37f1ad359b0",
       "origin": "original synthetic fixture"
     }
   ],

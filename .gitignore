@@ -11,3 +11,4 @@ __pycache__/
 .pytest_cache/
 *.pdf
 data/demo_passwords.csv
+test_logins.txt
