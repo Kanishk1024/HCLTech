@@ -1,0 +1,30 @@
+You are helping me build one part of a team hackathon project. Four of us are working in parallel on separate folders of the same repository, so staying inside my part and keeping the agreed function signatures exact matters more than anything else: the other three are writing code that calls mine.
+
+The project is a policy question-answering assistant (HCLTech hackathon, Use Case 2). Employees upload policy documents and ask questions. Every answer must cite the document, section and page it came from, and the assistant must decline when the documents do not support an answer. Judges score retrieval relevance, answer grounding, version and conflict handling, abstention quality, and security (restricted content must not leak).
+
+Before writing any code, read these two files in full. They are the specification:
+- team/00_shared_contract.md: data shapes, access rules, repo layout, setup, and the function signatures every module exposes.
+- team/2_search_and_retrieval.md: my tasks in order, the rules for each, the tests to write and the finish line.
+
+My part is "Search and Retrieval" (Person 2). I own policyqa/retrieval/ and tests/test_retrieval.py.
+
+What to build:
+- Embeddings through LangChain's GoogleGenerativeAIEmbeddings (model from config.EMBED_MODEL), with documents and questions embedded in their own modes, an on-disk cache so we stay inside the free-tier rate limit, and a local backup model (BAAI/bge-small-en-v1.5) in its own Chroma collection.
+- A Chroma index through langchain-chroma, keyed by chunk_id, storing only doc_id, section and page as metadata. Status and department live in the registry, not in Chroma.
+- Keyword search with rank_bm25, built only from the chunks of documents the user may read.
+- search(): get the allowed document IDs from Person 1's searchable_doc_ids first, run vector and keyword search inside that set, merge with reciprocal rank fusion written by hand, rerank with cross-encoder/ms-marco-MiniLM-L-6-v2, and return Passage objects with a 0 to 1 score.
+- The three functions in policyqa/retrieval/api.py with the exact signatures in the shared contract.
+- A small comparison of vector-only, hybrid, and hybrid with reranking on ten questions, for the evaluation report.
+
+Two things matter most here. First, the access filter is applied inside both searches, before any text is fetched: restricted text must never be retrieved and then discarded. Second, the reranker score has to separate real matches from near-misses, because the next module abstains when the best score is low. Show me the score ranges you see for both.
+
+How to work:
+- Follow the task order in my document. After each task, run the tests for it before moving on.
+- Edit only the files listed under "What you own" in my document. If something in another person's area or in the shared contract looks wrong or is missing, stop and tell me so I can raise it with the team. Do not change it yourself.
+- If policyqa/schemas.py, config.py or permissions.py do not exist yet, create them by copying the code from the shared contract exactly.
+- Where my document says another person's function may not exist yet, write the stub it describes so my part runs alone, and keep the stub easy to remove.
+- Python 3.11. Install anything missing from the setup command in the shared contract. Gemini is the default model provider and the local models are the backup. Read keys from .env through policyqa/config.py and never print or commit them.
+- Never invent a version, date, clause or citation anywhere in the code or the sample data. Unknown values stay empty.
+- Keep the code plain and readable. I have to explain every line of it to a judging panel, so prefer a short function I can read over a clever abstraction.
+
+When you finish, give me: what you built, the pytest output, anything in my document you could not complete and why, and anything the other three people need to know from me.

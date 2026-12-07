@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Policy Q&A Assistant Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* LAYOUT: title band, one full-width two-lane drawing (loading above, answering below, stores between), then requirement table, stack table, sample data, demo examples.
+   Gates in green, stopped paths in red, same as the earlier demo design sheet. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e9f3ee);--mute:light-dark(#4b5560,#9fb3a9);--card:light-dark(#ffffff,#0d1f16);--mist:light-dark(#eafaf2,#0f2a1d);--green:light-dark(#00875a,#2fd08a);--red:light-dark(#d92d20,#ff6b5e);--rule:light-dark(#d8dee3,#23392e);--display:"Space Grotesk",Inter,system-ui,sans-serif;--body:Inter,system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow-x:clip}
+h1,h2{font-family:var(--display);line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0 0 .5em}
+h1{font-size:clamp(30px,4.2vw,46px);font-weight:700;max-width:24ch}
+h2{font-size:clamp(22px,2.4vw,28px);font-weight:700}
+p{max-width:70ch;margin:.4em 0 .9em}
+.band{padding-block:clamp(26px,3.6vw,48px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero,.alt{background:var(--mist)}
+.lead{font-size:18px;max-width:72ch}
+.say{border-left:3px solid var(--green);padding:6px 14px;margin:14px 0 0;font-size:17px;background:var(--card);max-width:75ch}
+.scroll{overflow-x:auto}
+figure{margin:18px 0 0}
+.dia{min-width:980px;width:100%;height:auto;display:block;color:var(--ink)}
+.dia text{font-family:var(--body);fill:currentColor}
+.dia .t{font:700 15px var(--display)}
+.dia .s{font-size:12.5px;fill:var(--mute)}
+.dia .lane{font:700 15px var(--display)}
+.dia .x{font-size:12.5px;fill:var(--red);font-weight:600}
+.dia .box{fill:var(--card);stroke:currentColor;stroke-width:1.5}
+.dia .gate{fill:var(--mist);stroke:var(--green);stroke-width:2.5}
+.dia .store{fill:var(--card);stroke:currentColor;stroke-width:1.5}
+.dia .lanebg{fill:var(--mist);opacity:.55}
+.dia .a{stroke:currentColor;stroke-width:1.5;fill:none}
+.dia .stop{stroke:var(--red);stroke-width:1.5}
+.key{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:var(--mute);margin-top:12px}
+.key span{display:inline-flex;align-items:center;gap:8px}
+.key i{width:18px;height:12px;display:inline-block;border:1.5px solid var(--ink);background:var(--card)}
+.key i.g{border:2.5px solid var(--green);background:var(--mist)}
+.key i.st{border-radius:8px}
+.key b{color:var(--red)}
+figcaption{color:var(--mute);font-size:14px;margin-top:10px;max-width:90ch}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px;vertical-align:bottom}
+td{border-bottom:1px solid var(--rule);padding:9px 10px;vertical-align:top}
+td:first-child{font-weight:600;white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}
+ul{padding-left:1.2em;margin:.3em 0}
+li{margin-bottom:.5em}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}td:first-child{white-space:normal}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+<div class="wrap">
+<h1>Policy Q&amp;A and compliance evidence assistant: system design</h1>
+<p class="lead">Use Case 2. The assistant answers policy questions from uploaded documents only. Every answer names its document, version, section and page, and the assistant declines when the documents do not support an answer.</p>
+<p class="say">The rule to say out loud: the model writes the answer, but code decides which documents it may read and whether its citations are real.</p>
+</div>
+</header>
+
+<section class="band">
+<div class="wrap">
+<h2>The architecture: two pipelines sharing three stores</h2>
+<div class="scroll">
+<figure>
+<svg class="dia" viewBox="0 0 1240 650" role="img" aria-label="Two pipelines. Loading: upload, extract text, read metadata, split by section, embed, then write to the document registry and search index. Answering: login, access filter, hybrid search, evidence check, generate, citation check, answer. Three checks in code can stop a request, and every step writes to the audit log.">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+</defs>
+
+<!-- loading lane -->
+<rect class="lanebg" x="13" y="40" width="1214" height="134" rx="6"/>
+<text class="lane" x="29" y="30">Loading documents (runs on every upload)</text>
+
+<rect class="box" x="29" y="66" width="190" height="86" rx="4"/>
+<text class="t" x="124" y="96" text-anchor="middle">Upload</text>
+<text class="s" x="124" y="118" text-anchor="middle">PDF, DOCX or text file</text>
+
+<rect class="box" x="277" y="66" width="190" height="86" rx="4"/>
+<text class="t" x="372" y="96" text-anchor="middle">Extract text</text>
+<text class="s" x="372" y="118" text-anchor="middle">keeps pages and headings</text>
+
+<rect class="gate" x="525" y="66" width="190" height="86" rx="4"/>
+<text class="t" x="620" y="92" text-anchor="middle">Read metadata</text>
+<text class="s" x="620" y="112" text-anchor="middle">title, version, date, status</text>
+<text class="s" x="620" y="130" text-anchor="middle">department checked against role</text>
+
+<rect class="box" x="773" y="66" width="190" height="86" rx="4"/>
+<text class="t" x="868" y="96" text-anchor="middle">Split by section</text>
+<text class="s" x="868" y="118" text-anchor="middle">one chunk per clause</text>
+
+<rect class="box" x="1021" y="66" width="190" height="86" rx="4"/>
+<text class="t" x="1116" y="96" text-anchor="middle">Embed</text>
+<text class="s" x="1116" y="118" text-anchor="middle">Gemini embeddings</text>
+
+<line class="a" x1="219" y1="109" x2="275" y2="109" marker-end="url(#ah)"/>
+<line class="a" x1="467" y1="109" x2="523" y2="109" marker-end="url(#ah)"/>
+<line class="a" x1="715" y1="109" x2="771" y2="109" marker-end="url(#ah)"/>
+<line class="a" x1="963" y1="109" x2="1019" y2="109" marker-end="url(#ah)"/>
+
+<!-- loading -> stores -->
+<line class="a" x1="620" y1="152" x2="620" y2="248" marker-end="url(#ah)"/>
+<text class="s" x="632" y="200">one row per version</text>
+<line class="stop" x1="715" y1="140" x2="760" y2="186"/>
+<text class="x" x="768" y="200">upload outside own department: refused</text>
+<line class="a" x1="1116" y1="152" x2="1116" y2="248" marker-end="url(#ah)"/>
+<text class="s" x="1104" y="234" text-anchor="end">chunks with their metadata</text>
+
+<!-- stores -->
+<rect class="store" x="29" y="250" width="261" height="80" rx="24"/>
+<text class="t" x="160" y="284" text-anchor="middle">Audit log</text>
+<text class="s" x="160" y="305" text-anchor="middle">SQLite: chunk IDs, not passage text</text>
+
+<rect class="store" x="470" y="250" width="300" height="80" rx="24"/>
+<text class="t" x="620" y="284" text-anchor="middle">Document registry</text>
+<text class="s" x="620" y="305" text-anchor="middle">SQLite: version, status, department, visibility</text>
+
+<rect class="store" x="950" y="250" width="261" height="80" rx="24"/>
+<text class="t" x="1080" y="284" text-anchor="middle">Search index</text>
+<text class="s" x="1080" y="305" text-anchor="middle">ChromaDB vectors + BM25 keywords</text>
+
+<!-- stores -> answering -->
+<polyline class="a" points="540,330 540,380 276,380 276,472" marker-end="url(#ah)"/>
+<text class="s" x="408" y="372" text-anchor="middle">permitted, current versions</text>
+<polyline class="a" points="1000,330 1000,404 448,404 448,472" marker-end="url(#ah)"/>
+<text class="s" x="770" y="396" text-anchor="middle">matching chunks</text>
+<line class="a" x1="160" y1="432" x2="160" y2="332" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+<text class="s" x="148" y="376" text-anchor="end">every step</text>
+<text class="s" x="148" y="392" text-anchor="end">writes</text>
+
+<!-- answering lane -->
+<rect class="lanebg" x="13" y="432" width="1214" height="204" rx="6"/>
+<text class="lane" x="29" y="458">Answering a question</text>
+
+<rect class="box" x="29" y="474" width="150" height="92" rx="4"/>
+<text class="t" x="104" y="506" text-anchor="middle">Login</text>
+<text class="s" x="104" y="528" text-anchor="middle">role from session</text>
+
+<rect class="gate" x="201" y="474" width="150" height="92" rx="4"/>
+<text class="t" x="276" y="502" text-anchor="middle">Access filter</text>
+<text class="s" x="276" y="523" text-anchor="middle">documents this role may read,</text>
+<text class="s" x="276" y="541" text-anchor="middle">current versions</text>
+
+<rect class="box" x="373" y="474" width="150" height="92" rx="4"/>
+<text class="t" x="448" y="502" text-anchor="middle">Hybrid search</text>
+<text class="s" x="448" y="523" text-anchor="middle">vector + keyword,</text>
+<text class="s" x="448" y="541" text-anchor="middle">then reranked</text>
+
+<rect class="gate" x="545" y="474" width="150" height="92" rx="4"/>
+<text class="t" x="620" y="502" text-anchor="middle">Evidence check</text>
+<text class="s" x="620" y="523" text-anchor="middle">strong enough?</text>
+<text class="s" x="620" y="541" text-anchor="middle">do versions agree?</text>
+
+<rect class="box" x="717" y="474" width="150" height="92" rx="4"/>
+<text class="t" x="792" y="502" text-anchor="middle">Generate</text>
+<text class="s" x="792" y="523" text-anchor="middle">Gemini: each claim</text>
+<text class="s" x="792" y="541" text-anchor="middle">with an exact quote</text>
+
+<rect class="gate" x="889" y="474" width="150" height="92" rx="4"/>
+<text class="t" x="964" y="502" text-anchor="middle">Citation check</text>
+<text class="s" x="964" y="523" text-anchor="middle">is the quote really</text>
+<text class="s" x="964" y="541" text-anchor="middle">in the cited chunk?</text>
+
+<rect class="box" x="1061" y="474" width="150" height="92" rx="4"/>
+<text class="t" x="1136" y="502" text-anchor="middle">Answer</text>
+<text class="s" x="1136" y="523" text-anchor="middle">document, version,</text>
+<text class="s" x="1136" y="541" text-anchor="middle">section, page</text>
+
+<line class="a" x1="179" y1="520" x2="199" y2="520" marker-end="url(#ah)"/>
+<line class="a" x1="351" y1="520" x2="371" y2="520" marker-end="url(#ah)"/>
+<line class="a" x1="523" y1="520" x2="543" y2="520" marker-end="url(#ah)"/>
+<line class="a" x1="695" y1="520" x2="715" y2="520" marker-end="url(#ah)"/>
+<line class="a" x1="867" y1="520" x2="887" y2="520" marker-end="url(#ah)"/>
+<line class="a" x1="1039" y1="520" x2="1059" y2="520" marker-end="url(#ah)"/>
+
+<!-- stopped paths -->
+<line class="stop" x1="276" y1="566" x2="276" y2="584"/>
+<text class="x" x="276" y="600" text-anchor="middle">restricted documents: never searched</text>
+<line class="stop" x1="620" y1="566" x2="620" y2="584"/>
+<text class="x" x="620" y="600" text-anchor="middle">weak match: abstain</text>
+<text class="x" x="620" y="618" text-anchor="middle">conflict: show both, flagged</text>
+<line class="stop" x1="964" y1="566" x2="964" y2="584"/>
+<text class="x" x="964" y="600" text-anchor="middle">quote not found: abstain</text>
+</svg>
+<div class="key">
+<span><i class="g"></i>Check written in code, not a prompt</span>
+<span><i></i>Processing step</span>
+<span><i class="st"></i>Store</span>
+<span><b>Red text</b> is where a request stops or gets flagged</span>
+</div>
+<figcaption>Clause comparison uses the same stores: the user picks two versions or documents, code lines up the matching sections and diffs them, and Gemini summarises only the differences in that diff. Thumbs up or down on each answer is saved to the audit log.</figcaption>
+</figure>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>Every requirement maps to a component</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>ID</th><th>Requirement</th><th>Component</th><th>How</th></tr></thead>
+<tbody>
+<tr><td>FR-01</td><td>Document ingestion</td><td>Upload, extract text, read metadata</td><td>PyMuPDF for PDF, python-docx for DOCX, plain read for text. Title, version and effective date come from regex, with Gemini as a helper. Anything not found is stored as "unknown".</td></tr>
+<tr><td>FR-02</td><td>Indexing and retrieval</td><td>Split by section, embed, hybrid search</td><td>One chunk per section or clause, so a citation points at a real clause. Vector and keyword results are merged, then reranked.</td></tr>
+<tr><td>FR-03</td><td>Grounded Q&amp;A</td><td>Generate, citation check</td><td>The model returns each claim with a chunk ID and a word-for-word quote. Code confirms the quote is in that chunk before the answer is shown.</td></tr>
+<tr><td>FR-04</td><td>Version awareness</td><td>Document registry, evidence check</td><td>The registry groups versions of one policy and marks each current, superseded, draft or unknown. Search uses current versions by default. Unknown status and disagreements are stated in the answer.</td></tr>
+<tr><td>FR-05</td><td>Clause comparison</td><td>Compare screen</td><td>Sections are matched by number and title, diffed in code, and summarised with citations to both sides.</td></tr>
+<tr><td>FR-06</td><td>No-answer handling</td><td>Evidence check, citation check</td><td>Abstains on a low search score, on a model verdict of "not supported", or on a failed quote check, and says what evidence is missing. A vague question gets one clarifying question.</td></tr>
+<tr><td>FR-07</td><td>Access controls</td><td>Upload check, access filter, audit log</td><td>Each document has an owner department (HR, Finance, Legal, IT, Operations or General) and a visibility. Uploads are checked against the uploader's role, and searches only cover documents the user may read, so restricted text never reaches the model. The log stores chunk IDs, and the log viewer applies the same filter.</td></tr>
+<tr><td>FR-08</td><td>Feedback and audit</td><td>Audit log</td><td>Question, chunk IDs, answer, citations, model name, prompt version and reviewer feedback, one row per question.</td></tr>
+<tr><td>FR-09</td><td>Evaluation metrics</td><td>Evaluation script</td><td>About 30 test questions with reference answers. Reports retrieval hit rate, citation correctness, answer accuracy, abstention accuracy and leak rate.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Who can upload and who can read</h2>
+<p>Departments: HR, Finance, Legal, IT, Operations and General. Each document has an owner department and a visibility: "everyone" or "department only". Everything in General is visible to everyone. The user's department comes from the login, never from the chat or the file, and the upload check and search filter run in code.</p>
+<div class="scroll">
+<table>
+<thead><tr><th>Role</th><th>Can read</th><th>Can upload to</th><th>Can approve a new version in</th></tr></thead>
+<tbody>
+<tr><td>Department employee</td><td>Own department, General, and any document marked "everyone"</td><td>Own department, General</td><td>None</td></tr>
+<tr><td>Department head</td><td>Same as employee</td><td>Same as employee</td><td>Own department</td></tr>
+<tr><td>Enterprise Administrator</td><td>All</td><td>All</td><td>All, including General</td></tr>
+</tbody>
+</table>
+</div>
+<p style="margin-top:12px;color:var(--mute);font-size:14px">A brand-new document is searchable as soon as it is uploaded. A file that claims to be a new version of an existing policy stays pending until someone allowed to approve in that department approves it. Only then is the old version marked superseded, so an employee upload cannot quietly replace an approved policy. The registry records who uploaded and who approved each version.</p>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>Tech stack</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Layer</th><th>Choice</th><th>Backup or note</th></tr></thead>
+<tbody>
+<tr><td>Language</td><td>Python 3.11, plain functions</td><td>One function per box in the diagram</td></tr>
+<tr><td>PDF, DOCX, text</td><td>PyMuPDF, python-docx, built-in file read</td><td>python-docx is the only new install</td></tr>
+<tr><td>Chunking</td><td>Own splitter on section headings</td><td>RecursiveCharacterTextSplitter when a file has no headings</td></tr>
+<tr><td>Metadata</td><td>Regex and python-dateutil, Gemini structured output as helper</td><td>Uploader confirms before indexing</td></tr>
+<tr><td>Embeddings</td><td>gemini-embedding-001</td><td>bge-small-en-v1.5 on CPU, in its own index</td></tr>
+<tr><td>Vector store</td><td>ChromaDB with metadata filters</td><td></td></tr>
+<tr><td>Keyword search</td><td>rank_bm25</td><td>Merged with reciprocal rank fusion</td></tr>
+<tr><td>Reranker</td><td>cross-encoder/ms-marco-MiniLM-L-6-v2, CPU</td><td>Its score also drives abstention</td></tr>
+<tr><td>LLM</td><td>Gemini Flash via google-genai, Pydantic response schema, temperature 0</td><td>Ollama qwen2.5:3b</td></tr>
+<tr><td>Comparison</td><td>Python difflib, then Gemini summary</td><td></td></tr>
+<tr><td>Registry, audit, feedback</td><td>SQLite</td><td></td></tr>
+<tr><td>UI</td><td>Streamlit: Ask, Compare, Documents, Audit, Evaluation</td><td>"Log in as" role picker</td></tr>
+<tr><td>Evaluation</td><td>pytest and a script that writes the report</td><td></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap cols">
+<div>
+<h2>Documents</h2>
+<p>The Policy RAG corpus supplies 11 documents: 10 synthetic Acme Corp policies and 1 public employee handbook, across HR, Finance, Legal, IT and Operations. Five more are written by the team for cases the corpus lacks.</p>
+<ul>
+<li>Version 2 of the expense policy, with a changed deadline.</li>
+<li>A General quick guide that contradicts the Finance policy.</li>
+<li>A General text file with no version or date.</li>
+<li>Two restricted documents, one in Finance and one in Legal.</li>
+</ul>
+</div>
+<div>
+<h2>Three worked examples to show</h2>
+<ul>
+<li><b>Directly answerable.</b> "From what amount are original receipts required?" returns "$25 and above", cited to the Expense Reimbursement Policy, section 2.</li>
+<li><b>Cross-document comparison.</b> Expense policy version 1 against version 2, with each difference cited to both.</li>
+<li><b>Unanswerable.</b> "Are exceptions automatically approved?" returns "the supplied documents do not establish that" and names what is missing.</li>
+</ul>
+</div>
+</div>
+</section>
+
+</body>
+</html>

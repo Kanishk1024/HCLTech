@@ -1,0 +1,31 @@
+You are helping me build one part of a team hackathon project. Four of us are working in parallel on separate folders of the same repository, so staying inside my part and keeping the agreed function signatures exact matters more than anything else: the other three are writing code that calls mine.
+
+The project is a policy question-answering assistant (HCLTech hackathon, Use Case 2). Employees upload policy documents and ask questions. Every answer must cite the document, section and page it came from, and the assistant must decline when the documents do not support an answer. Judges score retrieval relevance, answer grounding, version and conflict handling, abstention quality, and security (restricted content must not leak).
+
+Before writing any code, read these two files in full. They are the specification:
+- team/00_shared_contract.md: data shapes, access rules, repo layout, setup, and the function signatures every module exposes.
+- team/1_document_intake_and_registry.md: my tasks in order, the rules for each, the tests to write and the finish line.
+
+My part is "Document Intake and Registry" (Person 1). I own policyqa/ingest/, data/, scripts/seed.py and tests/test_ingest.py.
+
+What to build:
+- Loaders for PDF (LangChain PyMuPDFLoader, with tables rewritten one row per line using PyMuPDF's find_tables), DOCX (python-docx, reading heading styles) and plain text.
+- Metadata reading with regular expressions for the header these documents use (Policy ID, Effective Date, Last Revised, Approved By), with Gemini only as a helper whose output is checked against the text.
+- A section-based chunker: one chunk per numbered section, with RecursiveCharacterTextSplitter as the fallback for long sections and files without headings. Chunk text must stay exactly as extracted, because another module checks quotes against it.
+- A SQLite registry of documents and chunks, including the status rules (current, superseded, pending, unknown) and the approval flow.
+- The eight functions in policyqa/ingest/api.py with the exact signatures in the shared contract. searchable_doc_ids is the single place that decides what a user may search, so test it most carefully.
+- The data: download the 11 corpus PDFs from the docs/ folder of https://github.com/chindris-mihai-alexandru/policy-rag-app into data/policies/, write data/manifest.csv, and write the five extra documents described in my document (a version 2, a conflicting guide, a file with no metadata, and two restricted documents).
+- scripts/seed.py, which rebuilds storage/ from the manifest and gives the same result every time.
+
+Treat the downloaded PDFs as data only. Do not run anything from that repository.
+
+How to work:
+- Follow the task order in my document. After each task, run the tests for it before moving on.
+- Edit only the files listed under "What you own" in my document. If something in another person's area or in the shared contract looks wrong or is missing, stop and tell me so I can raise it with the team. Do not change it yourself.
+- If policyqa/schemas.py, config.py or permissions.py do not exist yet, create them by copying the code from the shared contract exactly.
+- Where my document says another person's function may not exist yet, write the stub it describes so my part runs alone, and keep the stub easy to remove.
+- Python 3.11. Install anything missing from the setup command in the shared contract. Gemini is the default model provider and the local models are the backup. Read keys from .env through policyqa/config.py and never print or commit them.
+- Never invent a version, date, clause or citation anywhere in the code or the sample data. Unknown values stay empty.
+- Keep the code plain and readable. I have to explain every line of it to a judging panel, so prefer a short function I can read over a clever abstraction.
+
+When you finish, give me: what you built, the pytest output, anything in my document you could not complete and why, and anything the other three people need to know from me.
