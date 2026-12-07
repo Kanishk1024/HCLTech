@@ -1,0 +1,104 @@
+{
+  "dataset_complete": true,
+  "dataset_files_present": 16,
+  "dataset_files_expected": 16,
+  "verification_python": "3.11.9",
+  "verification_executable": "C:\\Users\\KARTIK GEHLOT\\Downloads\\HCL_Tech\\HCLTech\\.venv\\Scripts\\python.exe",
+  "required_python": "3.11",
+  "junit_python": "3.11.9",
+  "test_report_matches_runtime": true,
+  "tests_passed": 50,
+  "tests_skipped": 0,
+  "tests_failed": 0,
+  "tests_errors": 0,
+  "skip_reasons": [],
+  "package_pins": {
+    "pymupdf": {
+      "required": "2.2",
+      "actual": "2.2"
+    },
+    "python-docx": {
+      "required": "1.2.0",
+      "actual": "1.2.0"
+    },
+    "chromadb": {
+      "required": "1.5.9",
+      "actual": "1.5.9"
+    },
+    "rank_bm25": {
+      "required": "0.2.2",
+      "actual": "0.2.2"
+    },
+    "sentence-transformers": {
+      "required": "6.3.0",
+      "actual": "6.3.0"
+    },
+    "google-genai": {
+      "required": "3.7.0",
+      "actual": "3.7.0"
+    },
+    "ollama": {
+      "required": "0.6.5",
+      "actual": "0.6.5"
+    },
+    "langchain-core": {
+      "required": "1.9.2",
+      "actual": "1.9.2"
+    },
+    "langchain-community": {
+      "required": "0.4.2",
+      "actual": "0.4.2"
+    },
+    "langchain-text-splitters": {
+      "required": "1.2.0",
+      "actual": "1.2.0"
+    },
+    "langchain-google-genai": {
+      "required": "4.5.4",
+      "actual": "4.5.4"
+    },
+    "langchain-chroma": {
+      "required": "1.2.0",
+      "actual": "1.2.0"
+    },
+    "langchain-ollama": {
+      "required": "1.2.0",
+      "actual": "1.2.0"
+    },
+    "pydantic": {
+      "required": "2.14.4",
+      "actual": "2.14.4"
+    },
+    "pandas": {
+      "required": "3.1.2",
+      "actual": "3.1.2"
+    },
+    "python-dateutil": {
+      "required": "4.0.0",
+      "actual": "4.0.0"
+    },
+    "python-dotenv": {
+      "required": "1.2.4",
+      "actual": "1.2.4"
+    },
+    "streamlit": {
+      "required": "1.68.0",
+      "actual": "1.68.0"
+    },
+    "pytest": {
+      "required": "9.2.0",
+      "actual": "9.2.0"
+    }
+  },
+  "mismatched_pins": [],
+  "branch": "p1",
+  "recent_commits_at_verification": [
+    "ef6d7cb Implement intake registry APIs and approval boundaries",
+    "4f6571b Add provenance-preserving document loaders and section chunking",
+    "5690988 Prepare intake fixtures and approved shared permission setup",
+    "9d68720 Add shared team plan, requirements and project setup"
+  ],
+  "model_weights_downloaded_by_intake": false,
+  "scope": "Person 1 only; retrieval, answer generation and application integration remain separate",
+  "module_acceptance_complete": true
+}

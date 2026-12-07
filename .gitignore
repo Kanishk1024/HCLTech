@@ -4,3 +4,8 @@ storage/
 __pycache__/
 .pytest_cache/
 *.pdf
+.env.*
+!.env.example
+.venv-check/
+*.py[cod]
+.setup/
