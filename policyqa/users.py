@@ -6,9 +6,11 @@ Passwords are never stored, only salted scrypt hashes. Demo password: <employee 
     python -m policyqa.users                       # show everyone and their access
     python -m policyqa.users grant  E1005 Legal    # let E1005 also read Legal documents
     python -m policyqa.users revoke E1005 Legal
+    python -m policyqa.users password E1005        # set a private password (you are prompted)
 
 Deleting storage/ (Person 1's seed script does this) rebuilds the database from the CSV.
 """
+import getpass
 import hashlib
 import hmac
 import os
@@ -145,7 +147,21 @@ def revoke_access(user_id: str, department: str) -> None:
         conn.execute("DELETE FROM employee_access WHERE user_id = ? AND department = ?", (user_id, department))
 
 
+def set_password(user_id: str, password: str) -> None:
+    """Replace the guessable demo password with a private one. Also lifts a lockout."""
+    get_user(user_id)
+    if len(password) < 8:
+        raise ValueError("Use at least 8 characters")
+    with _db() as conn:
+        conn.execute("UPDATE employees SET password_hash = ?, failed_logins = 0, locked_until = NULL "
+                     "WHERE user_id = ?", (_hash(password), user_id))
+
+
 def main(argv: list[str]) -> None:
+    if len(argv) == 2 and argv[0] == "password":
+        set_password(argv[1], getpass.getpass(f"New password for {argv[1]}: "))   # typed, never shown
+        print("Password changed.")
+        return
     if len(argv) == 3 and argv[0] in ("grant", "revoke"):
         (grant_access if argv[0] == "grant" else revoke_access)(argv[1], argv[2])
     print(f"{'ID':10}{'Name':36}{'Role':10}{'Home':12}{'Status':10}Can also read")

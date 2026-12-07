@@ -4,7 +4,8 @@ from pydantic import BaseModel
 Department = Literal["HR", "Finance", "Legal", "IT", "Operations", "General"]
 Role = Literal["employee", "head", "admin"]
 Visibility = Literal["everyone", "department_only"]
-DocStatus = Literal["current", "superseded", "pending", "unknown"]
+# scheduled = not available yet, expired = past its "available until" date
+DocStatus = Literal["current", "superseded", "pending", "unknown", "scheduled", "expired"]
 Decision = Literal["answer", "answer_with_warning", "clarify", "abstain"]
 
 
@@ -35,6 +36,9 @@ class DocumentRecord(BaseModel):
     uploaded_at: str            # ISO timestamp
     approved_by: str = ""       # user_id of the approver in our system
     approved_at: str = ""
+    version_id: int = 1         # our own number: 1, 2, 3... for each upload of the same policy
+    valid_from: str = ""        # ISO date set by the admin; "" = available immediately
+    valid_until: str = ""       # ISO date set by the admin, inclusive; "" = no end date
 
 
 class Chunk(BaseModel):

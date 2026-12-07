@@ -1,5 +1,5 @@
 - The corpus is small and mostly synthetic, so the scores do not predict behaviour on a real policy library.
-- Login is demo authentication: shared demo password pattern, no single sign-on, password change or session expiry.
+- Login is demo authentication: guessable demo passwords until changed, no single sign-on.
 - Grounded-answer and version accuracy check for required text in the answer. A correct answer worded differently
   can be marked wrong, and a wrong answer containing the string can be marked right.
 - A section counts as correct when its heading contains the expected heading or the reverse.

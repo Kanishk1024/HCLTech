@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from policyqa import config
+from policyqa.ingest import registry
 from policyqa.permissions import can_approve, can_read, can_upload
 from policyqa.schemas import (AnswerResult, Chunk, Citation, Claim, ComparisonResult, Difference,
                               DocumentRecord, Passage, User)
@@ -62,42 +63,47 @@ def preview_metadata(path: str) -> dict:
             "last_revised": "", "approved_by_in_doc": ""}
 
 
-def ingest_file(path: str, department: str, visibility: str, uploader: User,
-                overrides: dict | None = None) -> DocumentRecord:
+def ingest_file(path: str, department: str, visibility: str, uploader: User, overrides: dict | None = None,
+                valid_from: str = "", valid_until: str = "") -> DocumentRecord:
     if not can_upload(uploader, department):
         raise PermissionError(f"{uploader.user_id} may not upload to {department}")
+    registry.check_validity(valid_from, valid_until)
     meta = {**preview_metadata(path), **(overrides or {})}
     digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
-    older = [d for d in _docs.values() if d.family_id == meta["family_id"] and d.status in ("current", "unknown")]
-    status = "current" if meta["effective_date"] or meta["version_label"] else "unknown"
-    if older and not can_approve(uploader, department):
-        status = "pending"
-    elif older:
-        for d in older:
-            _docs[d.doc_id] = d.model_copy(update={"status": "superseded"})
-    record = DocumentRecord(doc_id=digest[:12], department=department, visibility=visibility, status=status,
+    if digest[:12] in _docs:
+        return get_document(digest[:12])
+    version_id = max((d.version_id for d in _docs.values() if d.family_id == meta["family_id"]), default=0) + 1
+    record = DocumentRecord(doc_id=digest[:12], department=department, visibility=visibility, status="current",
                             source_file=Path(path).name, file_hash=digest, uploaded_by=uploader.user_id,
-                            uploaded_at=_now(), **meta)
+                            uploaded_at=_now(), version_id=version_id, valid_from=valid_from,
+                            valid_until=valid_until, **meta)
     _add(record, [("", f"[STUB] contents of {Path(path).name}")])
-    return record
+    return get_document(record.doc_id)
+
+
+def set_validity(doc_id: str, valid_from: str, valid_until: str, user: User) -> DocumentRecord:
+    if not can_upload(user, _docs[doc_id].department):
+        raise PermissionError("Only the administrator can change document dates")
+    registry.check_validity(valid_from, valid_until)
+    _docs[doc_id] = _docs[doc_id].model_copy(update={"valid_from": valid_from, "valid_until": valid_until})
+    return get_document(doc_id)
 
 
 def approve_document(doc_id: str, approver: User) -> DocumentRecord:
-    doc = get_document(doc_id)
-    if not can_approve(approver, doc.department):
-        raise PermissionError(f"{approver.user_id} may not approve in {doc.department}")
-    if doc.status != "pending":
-        raise ValueError("only a pending document can be approved")
-    for d in list(_docs.values()):
-        if d.family_id == doc.family_id and d.status in ("current", "unknown"):
-            _docs[d.doc_id] = d.model_copy(update={"status": "superseded"})
-    status = "current" if doc.effective_date or doc.version_label else "unknown"
-    _docs[doc_id] = doc.model_copy(update={"status": status, "approved_by": approver.user_id, "approved_at": _now()})
-    return _docs[doc_id]
+    if not can_approve(approver, get_document(doc_id).department):
+        raise PermissionError(f"{approver.user_id} may not approve documents")
+    raise ValueError("only a pending document can be approved")
+
+
+def _all() -> list[DocumentRecord]:
+    return registry.with_live_status(list(_docs.values()), registry.today())
 
 
 def get_document(doc_id: str) -> DocumentRecord:
-    return _docs[doc_id]
+    found = next((d for d in _all() if d.doc_id == doc_id), None)
+    if found is None:
+        raise KeyError(doc_id)
+    return found
 
 
 def get_chunks(doc_id: str) -> list[Chunk]:
@@ -105,7 +111,7 @@ def get_chunks(doc_id: str) -> list[Chunk]:
 
 
 def list_documents(user: User) -> list[DocumentRecord]:
-    return [d for d in _docs.values() if can_read(user, d)]
+    return [d for d in _all() if can_read(user, d)]
 
 
 def list_versions(family_id: str, user: User) -> list[DocumentRecord]:
@@ -135,12 +141,12 @@ def search(query: str, user: User, k: int = 6, include_superseded: bool = False,
             if score > 0:
                 scored.append((score, chunk))
     scored.sort(key=lambda s: (-s[0], s[1].chunk_id))
-    return [Passage(chunk=c, doc=_docs[c.doc_id], score=s, rank=i) for i, (s, c) in enumerate(scored[:k], start=1)]
+    return [Passage(chunk=c, doc=get_document(c.doc_id), score=s, rank=i) for i, (s, c) in enumerate(scored[:k], start=1)]
 
 
 # ------------------------------------------------------------------ Person 3: answering and comparison
 def _citation(chunk: Chunk) -> Citation:
-    doc = _docs[chunk.doc_id]
+    doc = get_document(chunk.doc_id)
     return Citation(chunk_id=chunk.chunk_id, doc_id=chunk.doc_id, title=doc.title, version_label=doc.version_label,
                     effective_date=doc.effective_date, section=chunk.section, page=chunk.page, quote=chunk.text)
 

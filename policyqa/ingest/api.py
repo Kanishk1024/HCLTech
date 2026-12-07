@@ -48,14 +48,29 @@ def preview_metadata(path: str) -> dict:
     return extract_metadata(pages[0].text, path)
 
 
+def set_validity(doc_id: str, valid_from: str, valid_until: str, user: User) -> DocumentRecord:
+    """Change when a stored version may be used. Administrator only."""
+    record = get_document(doc_id)
+    if not can_upload(user, record.department):
+        raise PermissionError("Only the administrator can change document dates")
+    registry.check_validity(valid_from, valid_until)
+    with registry.connection() as db:
+        db.execute("UPDATE documents SET valid_from = ?, valid_until = ? WHERE doc_id = ?",
+                   (valid_from, valid_until, doc_id))
+    _log_event(user, "validity_changed", {"doc_id": doc_id, "valid_from": valid_from, "valid_until": valid_until})
+    return get_document(doc_id)
+
+
 def ingest_file(path: str, department: str, visibility: str,
-                uploader: User, overrides: dict | None = None) -> DocumentRecord:
+                uploader: User, overrides: dict | None = None,
+                valid_from: str = "", valid_until: str = "") -> DocumentRecord:
     if not can_upload(uploader, department):
         # Account and permission refusal must still raise PermissionError if audit fails.
         try:
             _log_event(uploader, "upload_refused", {"department": department})
         finally:
             raise PermissionError("This account cannot upload to the selected department")
+    registry.check_validity(valid_from, valid_until)
     if visibility not in ("everyone", "department_only"):
         raise ValueError("visibility must be everyone or department_only")
     if department == "General":
@@ -121,7 +136,6 @@ def ingest_file(path: str, department: str, visibility: str,
                 raise ValueError("Policy families cannot change owner department during upload")
             if any(d.visibility == "department_only" for d in family) and visibility == "everyone":
                 raise ValueError("A replacement cannot widen a restricted policy's visibility")
-        needs_approval = bool(family) and not can_approve(uploader, department)
         final_status = "current" if metadata["effective_date"] or metadata["version_label"] else "unknown"
         record = DocumentRecord(
             doc_id=doc_id, family_id=metadata["family_id"], title=metadata["title"],
@@ -130,18 +144,19 @@ def ingest_file(path: str, department: str, visibility: str,
             last_revised=metadata["last_revised"], approved_by_in_doc=metadata["approved_by_in_doc"],
             status="pending", source_file=str(snapshot.resolve()), file_hash=file_hash,
             uploaded_by=uploader.user_id, uploaded_at=timestamp,
+            version_id=max((d.version_id for d in family), default=0) + 1,
+            valid_from=valid_from, valid_until=valid_until,
         )
         registry.save(db, record, items)
-    if not needs_approval:
-        # Publication follows indexing. A real indexing failure leaves the old version active.
-        _index_chunks(items)
-        with registry.connection() as db:
-            db.execute("BEGIN IMMEDIATE")
-            if family and can_approve(uploader, department):
-                record = registry.activate(db, doc_id, uploader.user_id, timestamp)
-            else:
-                db.execute("UPDATE documents SET status = ? WHERE doc_id = ?", (final_status, doc_id))
-                record = registry.document(db, doc_id)
+    # Publication follows indexing. A real indexing failure leaves the old version active.
+    _index_chunks(items)
+    with registry.connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if family:
+            registry.activate(db, doc_id, uploader.user_id, timestamp)
+        else:
+            db.execute("UPDATE documents SET status = ? WHERE doc_id = ?", (final_status, doc_id))
+        record = registry.document(db, doc_id)
     _log_event(uploader, "upload", {"doc_id": doc_id, "status": record.status,
                                   "chunk_ids": [c.chunk_id for c in items]})
     return record
@@ -180,11 +195,7 @@ def get_chunks(doc_id: str) -> list[Chunk]:
 
 
 def _visible_record(user: User, doc: DocumentRecord) -> bool:
-    if user.account_status != "active" or not can_read(user, doc):
-        return False
-    if doc.status == "pending":
-        return doc.uploaded_by == user.user_id or can_approve(user, doc.department)
-    return True
+    return can_read(user, doc)
 
 
 def list_documents(user: User) -> list[DocumentRecord]:
@@ -194,7 +205,7 @@ def list_documents(user: User) -> list[DocumentRecord]:
 
 def list_versions(family_id: str, user: User) -> list[DocumentRecord]:
     return sorted((d for d in list_documents(user) if d.family_id == family_id),
-                  key=lambda d: (d.effective_date, d.uploaded_at, d.doc_id), reverse=True)
+                  key=lambda d: d.version_id, reverse=True)
 
 
 def searchable_doc_ids(user: User, include_superseded: bool = False) -> list[str]:

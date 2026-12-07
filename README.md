@@ -24,20 +24,14 @@ python eval/run_eval.py           # writes eval/results.json and eval/report.md
 pytest
 ```
 
-`USE_STUBS=1` in `.env` runs the app against stand-in modules with fake answers (`policyqa/stubs.py`), without the
-seed step. Set `USE_STUBS=0` to use the real modules.
+The app uses the real modules. `USE_STUBS=1` in `.env` runs it against stand-ins with fake answers
+(`policyqa/stubs.py`), without the seed step.
 
-Pages: **Ask** (answer, warnings, sources with the quote highlighted, feedback), **Compare**, **Documents** (upload,
-confirm metadata, approve), **Audit**, **Evaluation** (administrator only).
+The administrator gets **Documents** (upload, version and dates), **Audit** and **Evaluation**. Employees and
+department heads get **Ask**, **Compare** and **Audit** (their own questions).
 
-**Log in** with an employee ID and password. Demo password for every account: `<ID>@Demo2026`, for example
-`E1004@Demo2026`. Try `E1005` (HR only), `E1004` (HR plus Finance and IT), `H1001` (Finance head) and `ADMIN001`.
-
-```
-python -m policyqa.users                       # everyone and what they can read
-python -m policyqa.users grant  E1005 Legal    # give one more department
-python -m policyqa.users revoke E1005 Legal
-```
+Demo password for each ID in `data/users.csv` is `<ID>@Demo2026`. Set a private one with
+`python -m policyqa.users password <ID>`.
 
 ## Architecture
 
@@ -61,16 +55,24 @@ See [system-design.html](system-design.html). Code layout: `policyqa/ingest` (in
 
 - **Identity** comes only from the login. Text typed into the question box cannot change the user or what they can
   read. Employees are in `storage/users.db`; passwords are stored as salted scrypt hashes, and five wrong attempts
-  lock an account for 15 minutes. This is demo authentication: no single sign-on, password change or session expiry.
+  lock an account for 15 minutes. A session ends after 15 minutes without a click. There is no single sign-on.
 - A person has one home department and may be granted **reading** of more. Extra grants never allow upload or
   approval. Flagged and disabled accounts can do nothing.
 - **Access is decided in code** (`policyqa/permissions.py`), never by the model.
 
-| Role | Can read | Can upload to | Can approve a new version in |
+| Role | Can read | Upload and set dates | Ask questions |
 |---|---|---|---|
-| Employee | own department, General, any `everyone` document | own department, General | none |
-| Department head | same as employee | same as employee | own department |
-| Administrator | all | all | all |
+| Employee, department head | own and granted departments, General, any `everyone` document | no | yes |
+| Administrator | all | yes | no |
+
+## Versions and availability dates
+
+- Each upload of the same policy (same policy ID or title) gets the next **version number**: 1, 2, 3. This is the
+  system's own number, separate from any version written inside the document.
+- The administrator sets **available from** and **available until** (empty = no end; the end day still counts).
+- Answers use the latest version that has started. A future version waits until its start date.
+- If the latest version has expired, nothing from that policy is used. An older version does not come back.
+- Employees cannot read a version that has not started or has expired, including through Compare and the audit log.
 
 - **Audit log** (`storage/audit.db`) stores chunk IDs, never passage text or quotes. When the Audit page shows a
   passage it re-checks `can_read` for the viewer, otherwise it shows "restricted passage".

@@ -98,9 +98,8 @@ def test_permissions_for_every_user(user):
         granted = dept in user.readable_departments
         assert can_read(user, make_doc(dept, "everyone")) == active
         assert can_read(user, make_doc(dept, "department_only")) == (active and (admin or own_or_general or granted))
-        assert can_upload(user, dept) == (active and (admin or own_or_general))
-        assert can_approve(user, dept) == (active and (admin or (user.role == "head" and dept == user.department
-                                                                 and dept != "General")))
+        assert can_upload(user, dept) == (active and admin)
+        assert can_approve(user, dept) == (active and admin)
 
 
 # ------------------------------------------------------------------ audit log
@@ -145,6 +144,12 @@ def test_feedback_attaches_to_the_right_row():
 def test_highlight_escapes_document_html():
     out = highlight("<script>alert(1)</script> pay within 15 days", "within 15 days")
     assert "<script>" not in out and "&lt;script&gt;" in out and "<mark>within 15 days</mark>" in out
+
+
+def test_dollar_amounts_are_not_turned_into_maths():
+    from policyqa.ui import plain
+    assert plain("from $500 to $750") == r"from \$500 to \$750"
+    assert "$" not in highlight("from $500 to $750", "$500")
 
 
 def test_citation_title_never_invents_a_version():
@@ -232,18 +237,71 @@ def test_bad_questions_are_rejected():
     assert len(problems) == 3
 
 
-# ------------------------------------------------------------------ upload / approve flow the app relies on
-def test_new_version_is_pending_until_the_head_approves(tmp_path):
-    employee, head = get_user("E1001"), get_user("H1001")
-    f = tmp_path / "expense.txt"
-    f.write_text("new version", encoding="utf-8")
-    record = stubs.ingest_file(str(f), "Finance", "everyone", employee, {"family_id": "STUB-FIN-001"})
-    assert record.status == "pending" and record.doc_id not in stubs.searchable_doc_ids(employee)
-    with pytest.raises(PermissionError):
-        stubs.approve_document(record.doc_id, employee)
-    stubs.approve_document(record.doc_id, head)
-    statuses = sorted(d.status for d in stubs.list_versions("STUB-FIN-001", head))
-    assert statuses == ["superseded", "unknown"]
+# ------------------------------------------------------------------ uploads, versions and dates
+def upload(tmp_path, text, **dates):
+    f = tmp_path / "upload.txt"
+    f.write_text(text, encoding="utf-8")
+    return stubs.ingest_file(str(f), "Finance", "everyone", get_user("ADMIN001"),
+                             {"family_id": "STUB-FIN-001"}, **dates)
+
+
+def in_use():
+    ids = stubs.searchable_doc_ids(get_user("E1001"))
+    return [d.version_id for d in map(stubs.get_document, ids) if d.family_id == "STUB-FIN-001"]
+
+
+def day(offset):
+    from datetime import date, timedelta
+    return (date.today() + timedelta(days=offset)).isoformat()
+
+
+def test_only_the_admin_can_upload_or_change_dates(tmp_path):
+    f = tmp_path / "x.txt"
+    f.write_text("x", encoding="utf-8")
+    doc_id = stubs.list_documents(get_user("ADMIN001"))[0].doc_id
+    for user_id in ("E1001", "H1001"):
+        with pytest.raises(PermissionError):
+            stubs.ingest_file(str(f), "Finance", "everyone", get_user(user_id))
+        with pytest.raises(PermissionError):
+            stubs.set_validity(doc_id, "", "", get_user(user_id))
+
+
+def test_the_latest_version_is_the_one_used(tmp_path):
+    assert in_use() == [1]
+    assert upload(tmp_path, "second").version_id == 2
+    assert in_use() == [2]
+
+
+def test_a_future_version_waits_for_its_start_date(tmp_path):
+    new = upload(tmp_path, "next month", valid_from=day(30))
+    assert new.status == "scheduled" and in_use() == [1]
+    assert not can_read(get_user("E1001"), new)                  # employees cannot peek early
+    stubs.set_validity(new.doc_id, day(0), "", get_user("ADMIN001"))
+    assert in_use() == [2]
+
+
+def test_after_the_end_date_nothing_old_comes_back(tmp_path):
+    new = upload(tmp_path, "short lived", valid_from=day(-10), valid_until=day(-1))
+    assert new.status == "expired" and in_use() == []
+    assert not can_read(get_user("E1001"), new)
+
+
+def test_the_end_date_itself_is_still_valid(tmp_path):
+    upload(tmp_path, "ends today", valid_until=day(0))
+    assert in_use() == [2]
+
+
+def test_end_before_start_is_rejected(tmp_path):
+    with pytest.raises(ValueError):
+        upload(tmp_path, "bad", valid_from=day(5), valid_until=day(1))
+
+
+def test_set_password_replaces_the_demo_password():
+    users.set_password("E1001", "a-private-one")
+    assert users.authenticate("E1001", "E1001@Demo2026") is None
+    assert users.authenticate("E1001", "a-private-one") is not None
+    with pytest.raises(ValueError):
+        users.set_password("E1001", "short")
 
 
 # ------------------------------------------------------------------ the app itself
@@ -299,16 +357,19 @@ def test_extra_department_access_works_in_the_app():
     assert [s.value for s in app.success] == ["Answered"]
 
 
-@pytest.mark.parametrize("user_id", ["E1005", "H1001", "ADMIN001"])
-def test_every_page_opens_without_errors(user_id):
+@pytest.mark.parametrize("user_id, pages", [("E1005", ["Ask", "Compare", "Audit"]),
+                                            ("H1001", ["Ask", "Compare", "Audit"]),
+                                            ("ADMIN001", ["Documents", "Audit", "Evaluation"])])
+def test_each_role_gets_only_its_own_pages(user_id, pages):
     app = open_app(user_id)
-    for page in ["Ask", "Compare", "Documents", "Audit", "Evaluation"]:
+    assert list(app.sidebar.radio[0].options) == pages
+    for page in pages:
         app.sidebar.radio[0].set_value(page).run()
         assert not app.exception, f"{page} failed for {user_id}"
 
 
-def test_evaluation_report_is_admin_only():
+def test_idle_session_is_logged_out():
     app = open_app("E1005")
-    app.sidebar.radio[0].set_value("Evaluation").run()
-    assert any("administrator only" in i.value for i in app.info)
-    assert not [b for b in app.button if b.label == "Run evaluation"]
+    app.session_state["last_seen"] = 0
+    app.run()
+    assert not app.sidebar.radio
