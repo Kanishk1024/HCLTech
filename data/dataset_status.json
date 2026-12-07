@@ -1,0 +1,56 @@
+{
+  "complete": false,
+  "expected_documents": 16,
+  "present_documents": 4,
+  "missing": [
+    "policies/acceptable-use-policy.pdf",
+    "policies/benefits-overview.pdf",
+    "policies/code-of-conduct.pdf",
+    "policies/expense-reimbursement-policy.pdf",
+    "policies/holiday-schedule.pdf",
+    "policies/information-security-policy.pdf",
+    "policies/onboarding-guide.pdf",
+    "policies/performance-review-policy.pdf",
+    "policies/pto-and-leave-policy.pdf",
+    "policies/public_counsel_employee_handbook.pdf",
+    "policies/remote-work-policy.pdf",
+    "extra/expense-reimbursement-policy-v2.docx"
+  ],
+  "errors": [
+    "acceptable-use-policy.pdf: URLError",
+    "benefits-overview.pdf: URLError",
+    "code-of-conduct.pdf: URLError",
+    "expense-reimbursement-policy.pdf: URLError",
+    "holiday-schedule.pdf: URLError",
+    "information-security-policy.pdf: URLError",
+    "onboarding-guide.pdf: URLError",
+    "performance-review-policy.pdf: URLError",
+    "pto-and-leave-policy.pdf: URLError",
+    "public_counsel_employee_handbook.pdf: URLError",
+    "remote-work-policy.pdf: URLError"
+  ],
+  "expense_v2_changes": [],
+  "files": [
+    {
+      "filename": "extra/travel-and-expense-quick-guide.docx",
+      "sha256": "f957bc97471d0f825cbfd8e4a7bdc0788c40e298c83bc22a685e24f866eb534e",
+      "origin": "original synthetic fixture"
+    },
+    {
+      "filename": "extra/team-offsite-guidelines.txt",
+      "sha256": "bd17563aa80d683bad32f6b90ad7aec156852f64ba671ec9240ddfd6d049f6c0",
+      "origin": "original synthetic fixture"
+    },
+    {
+      "filename": "extra/finance-budget-approval-sop.docx",
+      "sha256": "04079e4cbd6a016e89030855503b889a025d27e73d26cff89e91d98400906708",
+      "origin": "original synthetic fixture"
+    },
+    {
+      "filename": "extra/legal-contract-review-sop.docx",
+      "sha256": "c336fb39e3f710502d37e99cbf95ca27b54c905ef79a7a12a52b7aeeda823bf7",
+      "origin": "original synthetic fixture"
+    }
+  ],
+  "note": "Presence alone is not completion. Run seed preflight and pytest after all files are available."
+}
