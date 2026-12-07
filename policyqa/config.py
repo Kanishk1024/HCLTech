@@ -1,7 +1,6 @@
 """Settings shared by the whole project, read from the .env file.
 
-Minimal version created by Person 2 for embeddings. Person 4 owns this file
-and will add the rest of the settings, keeping these names.
+Person 4 owns this file. Never print or log GEMINI_API_KEY.
 """
 import os
 from pathlib import Path
@@ -19,3 +18,9 @@ USE_LOCAL_MODELS = os.getenv("USE_LOCAL_MODELS", "0").strip() == "1"
 STORAGE_DIR = ROOT / "storage"
 
 CHROMA_DIR = STORAGE_DIR / "chroma"
+REGISTRY_DB = STORAGE_DIR / "registry.db"
+AUDIT_DB = STORAGE_DIR / "audit.db"
+
+# retrieval / answering thresholds (Person 3 tunes ABSTAIN_SCORE)
+TOP_K = 6
+ABSTAIN_SCORE = 0.35
