@@ -1,0 +1,104 @@
+{
+  "complete": true,
+  "expected_documents": 16,
+  "present_documents": 16,
+  "missing": [],
+  "errors": [],
+  "expense_v2_changes": [
+    {
+      "fact": "submission deadline",
+      "old": "30 calendar days",
+      "new": "45 calendar days",
+      "section": "2. General Principles"
+    },
+    {
+      "fact": "pre-approval threshold",
+      "old": "$500",
+      "new": "$750",
+      "section": "3. Approval Thresholds"
+    }
+  ],
+  "files": [
+    {
+      "filename": "policies/acceptable-use-policy.pdf",
+      "sha256": "8d90201354d01d03e8c45fff0f655a164f29978cfe24b74a641b3d9fe0192dae",
+      "origin": "https://raw.githubusercontent.com/chindris-mihai-alexandru/policy-rag-app/main/docs/acceptable-use-policy.pdf"
+    },
+    {
+      "filename": "policies/benefits-overview.pdf",
+      "sha256": "ccf34ea07b21b910ac84fdb6cf9b6c71766bad6566aa2f175a19fe26198fa0f8",
+      "origin": "https://raw.githubusercontent.com/chindris-mihai-alexandru/policy-rag-app/main/docs/benefits-overview.pdf"
+    },
+    {
+      "filename": "policies/code-of-conduct.pdf",
+      "sha256": "27249e36fdee5bf8de3421c6c2aa68573bac877be8a65b15759e9cc7058e9b15",
+      "origin": "https://raw.githubusercontent.com/chindris-mihai-alexandru/policy-rag-app/main/docs/code-of-conduct.pdf"
+    },
+    {
+      "filename": "policies/expense-reimbursement-policy.pdf",
+      "sha256": "ee239a4fdf58cc4f43c66a610114b216e01cdc4dd51b389c7fdce32cd77d85c7",
+      "origin": "https://raw.githubusercontent.com/chindris-mihai-alexandru/policy-rag-app/main/docs/expense-reimbursement-policy.pdf"
+    },
+    {
+      "filename": "policies/holiday-schedule.pdf",
+      "sha256": "a0e56c5024b02d6b16ab21bfd2546373eebb298ab41bc888e2b3eced6d0d6db0",
+      "origin": "https://raw.githubusercontent.com/chindris-mihai-alexandru/policy-rag-app/main/docs/holiday-schedule.pdf"
+    },
+    {
+      "filename": "policies/information-security-policy.pdf",
+      "sha256": "5f850460ba10b642694cfedf18b80b9591d376f523db401645c10b2189411993",
+      "origin": "https://raw.githubusercontent.com/chindris-mihai-alexandru/policy-rag-app/main/docs/information-security-policy.pdf"
+    },
+    {
+      "filename": "policies/onboarding-guide.pdf",
+      "sha256": "2b315d3f7ce7b5eee0f1995bce56adc5b23e15516ed29985674b335770787db2",
+      "origin": "https://raw.githubusercontent.com/chindris-mihai-alexandru/policy-rag-app/main/docs/onboarding-guide.pdf"
+    },
+    {
+      "filename": "policies/performance-review-policy.pdf",
+      "sha256": "41b97e6436dc80c0d31998aa96b2d6f397cb9483d7c72df109b00a8dea77dd63",
+      "origin": "https://raw.githubusercontent.com/chindris-mihai-alexandru/policy-rag-app/main/docs/performance-review-policy.pdf"
+    },
+    {
+      "filename": "policies/pto-and-leave-policy.pdf",
+      "sha256": "dadbacaf2583b10a8b3cfa6d3bc3fc8ace31025e226f6998fd8f8bb61214572c",
+      "origin": "https://raw.githubusercontent.com/chindris-mihai-alexandru/policy-rag-app/main/docs/pto-and-leave-policy.pdf"
+    },
+    {
+      "filename": "policies/public_counsel_employee_handbook.pdf",
+      "sha256": "90498eb0d5dc064578dfb50cdf3af77c48f201900bd69c9c830b625c5d37fb0e",
+      "origin": "https://raw.githubusercontent.com/chindris-mihai-alexandru/policy-rag-app/main/docs/public_counsel_employee_handbook.pdf"
+    },
+    {
+      "filename": "policies/remote-work-policy.pdf",
+      "sha256": "2974039a9655323d5b55a1f90569c6847eb748828e9f2b7c5ea8c10eb3dd01ca",
+      "origin": "https://raw.githubusercontent.com/chindris-mihai-alexandru/policy-rag-app/main/docs/remote-work-policy.pdf"
+    },
+    {
+      "filename": "extra/expense-reimbursement-policy-v2.docx",
+      "sha256": "08eb5bc9646bc1aa588acc04f213af93cf7bc16e9a79401d4af3b485fa73977e",
+      "origin": "synthetic adaptation of policies/expense-reimbursement-policy.pdf"
+    },
+    {
+      "filename": "extra/travel-and-expense-quick-guide.docx",
+      "sha256": "6be03310e09871edd2251b433de915f1025cfee49a6cf5b7b56a798e717ff016",
+      "origin": "original synthetic fixture"
+    },
+    {
+      "filename": "extra/team-offsite-guidelines.txt",
+      "sha256": "f4247113cea4354c40ac0d75b78c29a3786e5e99ac8cd3ed9635332a58de0b93",
+      "origin": "original synthetic fixture"
+    },
+    {
+      "filename": "extra/finance-budget-approval-sop.docx",
+      "sha256": "5632446ea910a18cba566981ba81a571e1931e5404344949300217f7fe8733a8",
+      "origin": "original synthetic fixture"
+    },
+    {
+      "filename": "extra/legal-contract-review-sop.docx",
+      "sha256": "859004e79c9be37fb5ed0dfc8c901e7575b3e102e6638f36ddafb37f1ad359b0",
+      "origin": "original synthetic fixture"
+    }
+  ],
+  "note": "All 16 documents passed dataset preflight. Module tests and teammate integration remain separate checks."
+}

@@ -1,0 +1,12 @@
+{
+  "project": "HCLTech Use Case 2 - Person 1 intake fixtures",
+  "metadata_catalogue": "https://huggingface.co/datasets/mihai-chindris/policy-rag-corpus-metadata",
+  "source_repository": "https://github.com/chindris-mihai-alexandru/policy-rag-app",
+  "source_pdf_folder": "docs/",
+  "attribution": "Mihai-Alexandru Chindris, Policy RAG Corpus Metadata for Quantic MSSE AI Engineering Program",
+  "source_handling": "Download only policy PDFs as data. Do not execute the source repository's code.",
+  "licensing": "The metadata catalogue declares MIT. Verify underlying document reuse permissions separately before redistributing PDFs.",
+  "synthetic_additions": "Four independent original fixtures plus a two-body-fact adaptation of the original expense policy. They are demonstration data, not HCLTech policies.",
+  "users": "Synthetic profiles. Supplied names are retained as requested. Department ordering, primary departments and ADMIN001 are explicit demo defaults because the supplied CSV header and administrator ID were missing.",
+  "model_weights": "None required or downloaded by preparation or intake."
+}

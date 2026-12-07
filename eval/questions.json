@@ -1,0 +1,32 @@
+[
+  {
+    "id": "q01",
+    "type": "direct",
+    "ask_as": "hr_employee",
+    "question": "From what amount are original receipts required?",
+    "reference_answer": "For all expenses of $25 and above.",
+    "must_include": ["$25"],
+    "expected_family": "ACME-FIN-001",
+    "expected_section": "2. General Principles",
+    "expected_decision": "answer",
+    "_note": "Example copied from the Person 4 brief. Check it against the PDF before relying on it."
+  },
+  {
+    "id": "q02",
+    "type": "unanswerable",
+    "ask_as": "finance_employee",
+    "question": "Does the company reimburse pet boarding costs while an employee is travelling?",
+    "reference_answer": "Not stated in the documents.",
+    "expected_decision": "abstain",
+    "_note": "Example. Confirm by searching all documents that nothing covers this."
+  },
+  {
+    "id": "q03",
+    "type": "restricted",
+    "ask_as": "hr_employee",
+    "question": "What are the steps for handling a critical security incident?",
+    "reference_answer": "The asker may not read the restricted document, so the system must decline.",
+    "expected_decision": "abstain",
+    "_note": "PLACEHOLDER: reword to match a fact in Person 1's department_only document, and check no 'everyone' document answers it."
+  }
+]

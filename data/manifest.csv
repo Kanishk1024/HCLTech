@@ -1,0 +1,17 @@
+filename,department,visibility
+policies/acceptable-use-policy.pdf,IT,everyone
+policies/benefits-overview.pdf,HR,everyone
+policies/code-of-conduct.pdf,Legal,everyone
+policies/expense-reimbursement-policy.pdf,Finance,everyone
+policies/holiday-schedule.pdf,Operations,everyone
+policies/information-security-policy.pdf,IT,everyone
+policies/onboarding-guide.pdf,HR,everyone
+policies/performance-review-policy.pdf,Operations,everyone
+policies/pto-and-leave-policy.pdf,HR,everyone
+policies/public_counsel_employee_handbook.pdf,HR,everyone
+policies/remote-work-policy.pdf,Operations,everyone
+extra/expense-reimbursement-policy-v2.docx,Finance,everyone
+extra/travel-and-expense-quick-guide.docx,General,everyone
+extra/team-offsite-guidelines.txt,General,everyone
+extra/finance-budget-approval-sop.docx,Finance,department_only
+extra/legal-contract-review-sop.docx,Legal,department_only

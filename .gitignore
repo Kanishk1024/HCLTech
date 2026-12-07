@@ -1,6 +1,14 @@
 .env
+.env.*
+!.env.example
 storage/
 .venv/
+venv/
+.venv-check/
+.setup/
 __pycache__/
+*.py[cod]
 .pytest_cache/
 *.pdf
+data/demo_passwords.csv
+test_logins.txt
